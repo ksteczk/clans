@@ -63,6 +63,7 @@ public class Main {
 		resolveDerivedDefaults();
 
 		FruchtermanReingoldEngine.fixMomentumCopy = fixMomentum;
+		FruchtermanReingoldEngine.useGpuDefault = useGpu;
 
 		if (!start_computations()) {
 			System.err.println("Error in start_computations().");
@@ -144,6 +145,7 @@ public class Main {
 	static boolean docalc = true;// do I want to do calculations or just open a clustertest window?
 	static boolean nographics = false;// do I want to NOT start the graphical interface?
 	static boolean fixMomentum = true;// default: carry previous-round momentum vectors properly; -fixmomentum F restores legacy behavior
+	static boolean useGpu = false;// optional CUDA GPU acceleration (-gpu T)
 	static String savetoname = null;// define a savefile to save results to (only if used in conjunction with -dorounds
 									// and -load)
 	static boolean initialize = false; // if true will initialize the clustermap upon loading
@@ -194,6 +196,7 @@ public class Main {
 		docalc = true;
 		nographics = false;
 		fixMomentum = true;
+		useGpu = false;
 		savetoname = null;
 		initialize = false;
 		dorounds = -1;
@@ -250,6 +253,7 @@ public class Main {
 		sb.append("-nographics t/F       Headless mode without GUI (def: ").append(nographics).append(")\n");
 		sb.append("-docalc T/f           Run BLAST/GUI calculation or open GUI directly (def: ").append(docalc).append(")\n");
 		sb.append("-cpu <int>            Number of threads / CPUs to use (def: ").append(cpu).append(")\n");
+		sb.append("-gpu [t/F]            Use optional CUDA GPU acceleration with CPU fallback (def: F)\n");
 		sb.append("-fixmomentum T/f      Carry over previous-round momentum (def: T; use F for legacy bug)\n");
 		sb.append("-blastpgp [t/F]       Use legacy blastpgp + formatdb instead of BLAST+ blastp/makeblastdb (def: F)\n");
 		sb.append("-mt_mode <0|1|2>      BLAST+ multi-thread mode: 0=auto, 1=queries, 2=db (def: ").append(mtMode).append(")\n");
@@ -344,6 +348,7 @@ public class Main {
 
 		System.out.println("exhaustive=" + exhaustive + "; 0=one way search; 1=backvalidation; 2=redo all blast runs");
 		System.out.println("fixmomentum=" + fixMomentum);
+		System.out.println("gpu=" + useGpu);
 		System.out.println("--------------END OF SETTINGS----------------\n");
 	}
 
@@ -641,9 +646,13 @@ public class Main {
 		if (dorounds > 0) {
 			myclusterdata.setRoundsLimit(dorounds);
 			ClusteringWithoutGui runner = new ClusteringWithoutGui(myclusterdata);
-			for (int r = 0; r < dorounds; r++) {
-				runner.data.rounds++;
-				ClusterMethods.iterateOneRound(runner.data, false);
+			if (useGpu && !save_intermediate_results) {
+				ClusterMethods.iterateRounds(runner.data, dorounds, false);
+			} else {
+				for (int r = 0; r < dorounds; r++) {
+					runner.data.rounds++;
+					ClusterMethods.iterateOneRound(runner.data, false);
+				}
 			}
 		}
 		if (clusterConvex) {
@@ -1340,6 +1349,18 @@ public class Main {
 				} else {
 					System.err.println("Error reading -rmseqseval, missing argument.");
 					return false;
+				}
+				i++;
+				continue;
+			}
+
+			if (args[i].equalsIgnoreCase("-gpu")) {
+				if ((i + 1) < args.length && (args[i + 1].equalsIgnoreCase("TRUE") || args[i + 1].equalsIgnoreCase("T")
+						|| args[i + 1].equalsIgnoreCase("FALSE") || args[i + 1].equalsIgnoreCase("F"))) {
+					i++;
+					useGpu = args[i].equalsIgnoreCase("TRUE") || args[i].equalsIgnoreCase("T");
+				} else {
+					useGpu = true;
 				}
 				i++;
 				continue;

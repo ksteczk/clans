@@ -11,6 +11,7 @@ mvn clean package
 ```
 
 - Runs the JUnit 5 regression and CLI test suite (`mvn test`) and builds the runnable fat-JAR at `target/clans.jar`.
+- If `/usr/bin/nvcc` is available (Maven profile `cuda`), `mvn package` automatically compiles `src/main/cuda/clans_fr.cu` into `src/main/resources/native/linux-x86_64/libclans_cuda.so` and bundles it into `target/clans.jar` (extracted automatically on startup when `-gpu T` is enabled).
 - To print all available CLI flags:
 
 ```bash
@@ -19,7 +20,7 @@ java -jar target/clans.jar -help
 
 ## Key Features & Modernization Highlights
 
-- **High-performance Fruchterman-Reingold engine:** Decoupled from Swing, built on flat primitive Structure-of-Arrays (SoA) and Compressed Sparse Row (CSR) adjacency structures with a persistent worker thread pool.
+- **High-performance Fruchterman-Reingold engine:** Decoupled from Swing, built on flat primitive Structure-of-Arrays (SoA) and Compressed Sparse Row (CSR) adjacency structures with a persistent worker thread pool (`-cpu`) and optional CUDA GPU acceleration (`-gpu T`, with automatic safe fallback to CPU).
 - **Corrected momentum physics enabled by default (`-fixmomentum T`):** Preserves previous-round movement vectors (pass `-fixmomentum F` to restore legacy zeroing behavior).
 - **BLAST+ (`blastp` + `makeblastdb`) default backend:** Multi-threaded using `-num_threads <cpu> -mt_mode 1` (configurable via `-mt_mode 0|1|2`), with `-blastpgp` to switch back to legacy `blastpgp` + `formatdb`.
 - **Project-isolated BLAST caching:** Automatically writes intermediate HSP checkpoints to `tmpblasthsp_<basename>.txt` (overridable via `-tmpblasthsp <file>`) with process-isolated temporary files.

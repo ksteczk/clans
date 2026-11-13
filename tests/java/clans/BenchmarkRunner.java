@@ -133,6 +133,12 @@ public class BenchmarkRunner {
         return data.positions;
     }
 
+    public static float[][] runRoundsBatch(ClusterData data, int rounds, long rngSeed) {
+        ClusterMethods.setRandomSeed(rngSeed);
+        ClusterMethods.iterateRounds(data, rounds, false);
+        return data.positions;
+    }
+
     public static void savePositions(File file, float[][] positions) throws IOException {
         try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file)))) {
             out.writeInt(positions.length);
@@ -157,16 +163,25 @@ public class BenchmarkRunner {
         }
     }
 
-    public static double benchmarkCase(int n, int edgesPerNode, boolean cluster2d, int cpu,
+    private static void setUseGpu(ClusterData data, boolean gpu) {
+        if (data.frEngine == null) {
+            data.frEngine = new clans.algorithms.fruchtermanreingold.FruchtermanReingoldEngine();
+        }
+        data.frEngine.setUseGpu(gpu);
+    }
+
+    public static double benchmarkCase(int n, int edgesPerNode, boolean cluster2d, int cpu, boolean gpu,
             int warmupRounds, int measureRounds, File baselineFile, boolean writeBaseline) throws IOException {
         // Warmup
         ClusterData warm = createSyntheticDataset(n, edgesPerNode, cluster2d, cpu, DEFAULT_SEED);
-        runRounds(warm, warmupRounds, DEFAULT_SEED);
+        setUseGpu(warm, gpu);
+        runRoundsBatch(warm, warmupRounds, DEFAULT_SEED);
 
         // Timed run
         ClusterData data = createSyntheticDataset(n, edgesPerNode, cluster2d, cpu, DEFAULT_SEED);
+        setUseGpu(data, gpu);
         long t0 = System.nanoTime();
-        runRounds(data, measureRounds, DEFAULT_SEED);
+        runRoundsBatch(data, measureRounds, DEFAULT_SEED);
         long t1 = System.nanoTime();
 
         double totalMs = (t1 - t0) / 1_000_000.0;
@@ -186,15 +201,57 @@ public class BenchmarkRunner {
         }
 
         System.out.printf(Locale.US,
-                "BENCH N=%d E=%d mode=%s cpu=%2d rounds=%d total=%.2f ms ms/iter=%.3f digest=(%.6f,%.6f,%.6f,%.6f)%s%n",
-                n, data.attractionValues.length, cluster2d ? "2D" : "3D", cpu, measureRounds,
+                "BENCH N=%d E=%d mode=%s accel=%s cpu=%2d rounds=%d total=%.2f ms ms/iter=%.3f digest=(%.6f,%.6f,%.6f,%.6f)%s%n",
+                n, data.attractionValues.length, cluster2d ? "2D" : "3D", gpu ? "GPU" : "CPU", cpu, measureRounds,
                 totalMs, msPerIter, digest[0], digest[1], digest[2], digest[3], diffInfo);
         return msPerIter;
+    }
+
+    public static void runCudaComparisonBenchmark(int cpuThreads, int warmupRounds, int measureRounds) throws IOException {
+        int[] sizes = new int[] { 5000, 20000, 50000 };
+        System.out.println("=== CLANS CUDA GPU vs CPU Benchmark (E = 10 * N, 3D) ===");
+        System.out.println("CUDA available=" + clans.algorithms.fruchtermanreingold.CudaFruchtermanReingold.isAvailable()
+                + " device=" + clans.algorithms.fruchtermanreingold.CudaFruchtermanReingold.getDeviceName()
+                + " diag=" + clans.algorithms.fruchtermanreingold.CudaFruchtermanReingold.getDiagnosticMessage());
+        for (int n : sizes) {
+            ClusterData cpuWarm = createSyntheticDataset(n, 20, false, cpuThreads, DEFAULT_SEED);
+            setUseGpu(cpuWarm, false);
+            runRoundsBatch(cpuWarm, warmupRounds, DEFAULT_SEED);
+
+            ClusterData cpuData = createSyntheticDataset(n, 20, false, cpuThreads, DEFAULT_SEED);
+            setUseGpu(cpuData, false);
+            long tc0 = System.nanoTime();
+            runRoundsBatch(cpuData, measureRounds, DEFAULT_SEED);
+            long tc1 = System.nanoTime();
+            double cpuMsIter = (tc1 - tc0) / 1_000_000.0 / measureRounds;
+
+            ClusterData gpuWarm = createSyntheticDataset(n, 20, false, cpuThreads, DEFAULT_SEED);
+            setUseGpu(gpuWarm, true);
+            runRoundsBatch(gpuWarm, warmupRounds, DEFAULT_SEED);
+
+            ClusterData gpuData = createSyntheticDataset(n, 20, false, cpuThreads, DEFAULT_SEED);
+            setUseGpu(gpuData, true);
+            long tg0 = System.nanoTime();
+            runRoundsBatch(gpuData, measureRounds, DEFAULT_SEED);
+            long tg1 = System.nanoTime();
+            double gpuMsIter = (tg1 - tg0) / 1_000_000.0 / measureRounds;
+
+            float maxDiff = maxAbsDiff(cpuData.positions, gpuData.positions);
+            double speedup = cpuMsIter / gpuMsIter;
+            System.out.printf(Locale.US,
+                    "CUDA_CMP N=%d E=%d rounds=%d cpu%d=%.3f ms/iter gpu=%.3f ms/iter speedup=%.2fx maxDiff=%.3e%n",
+                    n, cpuData.attractionValues.length, measureRounds, cpuThreads,
+                    cpuMsIter, gpuMsIter, speedup, maxDiff);
+        }
     }
 
     public static void main(String[] args) throws Exception {
         String baselineDirPath = null;
         boolean writeBaseline = false;
+        boolean cudaBench = false;
+        int cudaCpu = 64;
+        int warmup = 10;
+        int measure = 50;
         int[] cpus = new int[] { 1, 4, 8, 16, 32, 64 };
 
         for (int i = 0; i < args.length; i++) {
@@ -204,6 +261,14 @@ public class BenchmarkRunner {
             } else if ("--verify-baseline".equals(args[i]) && i + 1 < args.length) {
                 baselineDirPath = args[++i];
                 writeBaseline = false;
+            } else if ("--cuda-bench".equals(args[i])) {
+                cudaBench = true;
+            } else if ("--cuda-cpu".equals(args[i]) && i + 1 < args.length) {
+                cudaCpu = Integer.parseInt(args[++i]);
+            } else if ("--warmup".equals(args[i]) && i + 1 < args.length) {
+                warmup = Integer.parseInt(args[++i]);
+            } else if ("--measure".equals(args[i]) && i + 1 < args.length) {
+                measure = Integer.parseInt(args[++i]);
             } else if ("--cpus".equals(args[i]) && i + 1 < args.length) {
                 String[] parts = args[++i].split(",");
                 cpus = new int[parts.length];
@@ -211,6 +276,11 @@ public class BenchmarkRunner {
                     cpus[k] = Integer.parseInt(parts[k].trim());
                 }
             }
+        }
+
+        if (cudaBench) {
+            runCudaComparisonBenchmark(cudaCpu, warmup, measure);
+            return;
         }
 
         File baselineDir = baselineDirPath != null ? new File(baselineDirPath) : null;
@@ -221,11 +291,11 @@ public class BenchmarkRunner {
         System.out.println("=== CLANS Deterministic FR Benchmark ===");
         for (int cpu : cpus) {
             File f2000 = baselineDir != null ? new File(baselineDir, "n2000_3d_r50.bin") : null;
-            benchmarkCase(2000, 20, false, cpu, 10, 50, f2000, writeBaseline && cpu == 1);
+            benchmarkCase(2000, 20, false, cpu, false, 10, 50, f2000, writeBaseline && cpu == 1);
         }
         for (int cpu : cpus) {
             File f5000 = baselineDir != null ? new File(baselineDir, "n5000_3d_r20.bin") : null;
-            benchmarkCase(5000, 20, false, cpu, 5, 20, f5000, writeBaseline && cpu == 1);
+            benchmarkCase(5000, 20, false, cpu, false, 5, 20, f5000, writeBaseline && cpu == 1);
         }
     }
 }

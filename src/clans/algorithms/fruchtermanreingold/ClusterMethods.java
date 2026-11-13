@@ -39,6 +39,22 @@ public class ClusterMethods {
 	}
 
 	/**
+	 * Runs {@code rounds} Fruchterman-Reingold iterations as a batch (using VRAM-resident CUDA execution
+	 * when GPU acceleration is active, or CPU loop otherwise) and advances {@code data.rounds} by {@code rounds}.
+	 */
+	public static void iterateRounds(ClusterData data, int rounds, boolean move_only_selected_sequences) {
+		if (rounds <= 0) {
+			return;
+		}
+		FruchtermanReingoldEngine engine = data.frEngine;
+		if (engine == null) {
+			engine = new FruchtermanReingoldEngine();
+			data.frEngine = engine;
+		}
+		engine.iterateBatch(data, rounds, move_only_selected_sequences);
+	}
+
+	/**
 	 * Backup the movements calculated for the previous round as they are used, together with the ones from this round,
 	 * in calculating the complete movements. Then resets the current movements to allow starting computations.
 	 * 

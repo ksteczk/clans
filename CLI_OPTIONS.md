@@ -61,6 +61,7 @@ This compiles all sources in `src/`, executes all JUnit 5 unit and regression te
 | Option | Aliases | Type / Values | Default | Description |
 | --- | --- | --- | --- | --- |
 | `-cpu <n>` | — | int (`>= 1`) | `1` | Number of worker threads / CPUs for BLAST searches and Fruchterman-Reingold layout iterations. |
+| `-gpu [T\|F]` | — | optional boolean | `F` | Enables optional CUDA GPU acceleration (`T` or bare `-gpu`). Automatically falls back to the multi-threaded CPU engine with a warning if no CUDA library or NVIDIA GPU is available. |
 | `-rounds <n>` | `-dorounds` | int | `-1` | Number of layout iterations (`-1` = unlimited in GUI; `>= 0` required with `-load` + `-saveto` for headless clustering; optional with headless `-newseqs` + `-saveto`). |
 | `-fixmomentum <T\|F>` | — | boolean | `T` | **`T` (default):** preserves previous-round movement vectors properly (`movementsLastIteration`). Pass **`-fixmomentum F`** to restore legacy zeroed-momentum behavior for strict bit-compatibility with original `clans_orig.jar`. |
 | `-initialize <T\|F>` | — | boolean | `F` | `T` randomly re-initializes sequence coordinates before headless rounds. |
@@ -137,7 +138,26 @@ java -jar target/clans.jar -infile proteins.fasta -blastpgp -cpu 8
 java -jar target/clans.jar -load tests/data/0_tiny.clans -rounds 500 -cpu 4 -fixmomentum F -saveto out_legacy.clans
 ```
 
+### Headless clustering with optional CUDA GPU acceleration (`-gpu T`)
+```bash
+java -Xmx8g -jar target/clans.jar -load project.clans -rounds 5000 -gpu T -cpu 16 -saveto project_gpu.clans
+```
+
 ### Multi-threaded sequence addition in headless mode (`BLAST+` or `-blastpgp`)
 ```bash
 java -Xmx8g -jar target/clans.jar -olddata project.clans -newseqs new_batch.fasta -cpu 8 -exhaustive 1 -rounds 200 -nographics T -saveto project_updated.clans
 ```
+
+---
+
+## 7. Building & CUDA JNI Native Library
+
+- Standard Java + Maven build (packages pre-built `native/linux-x86_64/libclans_cuda.so` when present, and automatically compiles `src/main/cuda/clans_fr.cu` if `/usr/bin/nvcc` is installed via the `cuda` Maven profile):
+  ```bash
+  mvn clean package
+  ```
+- Force or skip the CUDA profile explicitly:
+  ```bash
+  mvn clean package -Pcuda      # compile libclans_cuda.so with nvcc and bundle into target/clans.jar
+  mvn clean package -P-cuda     # Java build only (bundles any pre-built native libraries in src/main/resources)
+  ```

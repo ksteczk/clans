@@ -30,6 +30,12 @@
         <sourceDirectory>src</sourceDirectory>
         <testSourceDirectory>tests/java</testSourceDirectory>
         <finalName>clans</finalName>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -87,4 +93,40 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <id>cuda</id>
+            <activation>
+                <file>
+                    <exists>/usr/bin/nvcc</exists>
+                </file>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.2.0</version>
+                        <executions>
+                            <execution>
+                                <id>compile-cuda-jni</id>
+                                <phase>generate-resources</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>bash</executable>
+                                    <arguments>
+                                        <argument>-c</argument>
+                                        <argument>mkdir -p src/main/resources/native/linux-x86_64 &amp;&amp; nvcc -O3 -cudart static -gencode=arch=compute_70,code=sm_70 -gencode=arch=compute_80,code=sm_80 -gencode=arch=compute_86,code=sm_86 -gencode=arch=compute_89,code=sm_89 --shared -Xcompiler -fPIC -I"${java.home}/include" -I"${java.home}/include/linux" src/main/cuda/clans_fr.cu -o src/main/resources/native/linux-x86_64/libclans_cuda.so</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

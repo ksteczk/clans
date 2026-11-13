@@ -35,6 +35,15 @@ public final class FruchtermanReingoldEngine {
      */
     public static volatile boolean useTriangularSingleCpu = false;
 
+    /**
+     * Global default for GPU (CUDA) acceleration ({@code -gpu T/f}). Defaults to {@code false}.
+     */
+    public static volatile boolean useGpuDefault = false;
+
+    private volatile Boolean useGpuOverride = null;
+    private CudaFruchtermanReingold cudaContext = null;
+    private boolean gpuFallbackWarned = false;
+
     private int capacity = 0;
     private float[] posX = new float[0];
     private float[] posY = new float[0];
@@ -46,6 +55,7 @@ public final class FruchtermanReingoldEngine {
     private float[] lastMoveY = new float[0];
     private float[] lastMoveZ = new float[0];
     private boolean[] selectedMask = new boolean[0];
+    private byte[] selectedByteMask = new byte[0];
 
     // Cached flattened edge list + CSR adjacency
     private MinimalAttractionValue[] cachedAttRef = null;
@@ -59,8 +69,18 @@ public final class FruchtermanReingoldEngine {
     private int[] adjHead = new int[0];
     private int[] adjPeer = new int[0];
     private float[] adjAtt = new float[0];
+    private int directedEdgeCount = 0;
 
     private int lastMomentumRound = -1;
+
+    public void setUseGpu(boolean useGpu) {
+        this.useGpuOverride = Boolean.valueOf(useGpu);
+    }
+
+    public boolean isUseGpu() {
+        Boolean ov = this.useGpuOverride;
+        return ov != null ? ov.booleanValue() : useGpuDefault;
+    }
 
     private static final ConcurrentHashMap<Integer, PersistentPool> POOLS = new ConcurrentHashMap<>();
 
@@ -92,6 +112,7 @@ public final class FruchtermanReingoldEngine {
             lastMoveY = new float[n];
             lastMoveZ = new float[n];
             selectedMask = new boolean[n];
+            selectedByteMask = new byte[n];
         }
     }
 
@@ -126,6 +147,7 @@ public final class FruchtermanReingoldEngine {
                 directedCount += 2;
             }
         }
+        this.directedEdgeCount = directedCount;
 
         if (adjHead.length < n + 1) {
             adjHead = new int[n + 1];
@@ -156,10 +178,41 @@ public final class FruchtermanReingoldEngine {
         }
     }
 
+    /**
+     * Executes {@code rounds} iterations as a single batch (using VRAM-resident CUDA kernels when GPU is enabled
+     * and available, otherwise falling back cleanly to {@link #iterateOneRound(ClusterData, boolean)} on CPU).
+     * Unlike {@code iterateOneRound}, callers must NOT pre-increment {@code data.rounds}; this method advances
+     * {@code data.rounds} by {@code rounds}.
+     */
+    public void iterateBatch(ClusterData data, int rounds, boolean moveOnlySelected) {
+        if (rounds <= 0) {
+            return;
+        }
+        if (data.elements <= 0) {
+            for (int r = 0; r < rounds; r++) {
+                data.rounds++;
+                data.currcool = data.currcool * data.cooling;
+            }
+            return;
+        }
+        if (isUseGpu() && tryRunGpu(data, rounds, data.rounds + 1, moveOnlySelected)) {
+            data.rounds += rounds;
+            return;
+        }
+        for (int r = 0; r < rounds; r++) {
+            data.rounds++;
+            iterateOneRound(data, moveOnlySelected);
+        }
+    }
+
     public void iterateOneRound(ClusterData data, boolean moveOnlySelected) {
         final int n = data.elements;
         if (n <= 0) {
             data.currcool = data.currcool * data.cooling;
+            return;
+        }
+
+        if (isUseGpu() && tryRunGpu(data, 1, data.rounds, moveOnlySelected)) {
             return;
         }
 
@@ -331,6 +384,150 @@ public final class FruchtermanReingoldEngine {
                 ml[1] = lastMoveY[i];
                 ml[2] = lastMoveZ[i];
             }
+        }
+    }
+
+    private void warnGpuFallback(String reason) {
+        if (!gpuFallbackWarned) {
+            gpuFallbackWarned = true;
+            System.err.println("WARNING: -gpu T requested, but CUDA GPU acceleration is unavailable ("
+                    + reason + "). Falling back to multi-threaded CPU engine.");
+        }
+    }
+
+    private boolean tryRunGpu(ClusterData data, int rounds, int firstRoundNumber, boolean moveOnlySelected) {
+        if (!CudaFruchtermanReingold.isAvailable()) {
+            warnGpuFallback(CudaFruchtermanReingold.getDiagnosticMessage());
+            return false;
+        }
+        try {
+            if (cudaContext == null) {
+                cudaContext = CudaFruchtermanReingold.create();
+            }
+            final int n = data.elements;
+            ensureNodeCapacity(n);
+
+            final float[][] positions = data.positions;
+            final float[][] movements = data.movements;
+            final float[][] movementsLast = data.movementsLastIteration;
+            final boolean is2d = data.cluster2d;
+            final boolean useMomentum = fixMomentumCopy;
+
+            for (int i = 0; i < n; i++) {
+                float[] p = positions[i];
+                posX[i] = p[0];
+                posY[i] = p[1];
+                posZ[i] = p[2];
+            }
+
+            if (useMomentum) {
+                if (lastMomentumRound == firstRoundNumber - 1 && firstRoundNumber > 0) {
+                    System.arraycopy(moveX, 0, lastMoveX, 0, n);
+                    System.arraycopy(moveY, 0, lastMoveY, 0, n);
+                    System.arraycopy(moveZ, 0, lastMoveZ, 0, n);
+                } else if (movements != null) {
+                    for (int i = 0; i < n; i++) {
+                        float[] m = movements[i];
+                        lastMoveX[i] = m[0];
+                        lastMoveY[i] = m[1];
+                        lastMoveZ[i] = m[2];
+                    }
+                } else {
+                    Arrays.fill(lastMoveX, 0, n, 0f);
+                    Arrays.fill(lastMoveY, 0, n, 0f);
+                    Arrays.fill(lastMoveZ, 0, n, 0f);
+                }
+            }
+
+            boolean effectiveSelected = false;
+            if (moveOnlySelected) {
+                int[] sel = data.selectedSequencesIndicesStableCopy;
+                if (sel == null || sel.length == 0) {
+                    for (int r = 0; r < rounds; r++) {
+                        data.currcool = data.currcool * data.cooling;
+                    }
+                    return true;
+                }
+                Arrays.fill(selectedByteMask, 0, n, (byte) 0);
+                for (int k = 0; k < sel.length; k++) {
+                    int idx = sel[k];
+                    if (idx >= 0 && idx < n) {
+                        selectedByteMask[idx] = (byte) 1;
+                    }
+                }
+                effectiveSelected = true;
+            }
+
+            if (data.attractionValues != null) {
+                synchronized (data.attractionValues) {
+                    ensureEdgesCached(data.attractionValues, n);
+                }
+            } else {
+                ensureEdgesCached(null, n);
+            }
+
+            double updatedCool = cudaContext.runBatch(
+                    n, rounds, is2d, useMomentum, effectiveSelected,
+                    cachedAttRef, cachedAttLen, adjHead, adjPeer, adjAtt, directedEdgeCount,
+                    data.weights, selectedByteMask,
+                    posX, posY, posZ,
+                    moveX, moveY, moveZ,
+                    lastMoveX, lastMoveY, lastMoveZ,
+                    data.currcool, data.cooling,
+                    (float) data.minattract, data.repvalpow, data.repfactor,
+                    data.attvalpow, data.attfactor, data.maxmove, data.dampening);
+
+            data.currcool = updatedCool;
+            if (useMomentum) {
+                lastMomentumRound = firstRoundNumber + rounds - 1;
+            }
+
+            if (effectiveSelected) {
+                int[] sel = data.selectedSequencesIndicesStableCopy;
+                for (int k = 0; k < sel.length; k++) {
+                    int i = sel[k];
+                    float[] p = positions[i];
+                    p[0] = posX[i];
+                    p[1] = posY[i];
+                    if (!is2d) {
+                        p[2] = posZ[i];
+                    }
+                }
+            } else {
+                for (int i = 0; i < n; i++) {
+                    float[] p = positions[i];
+                    p[0] = posX[i];
+                    p[1] = posY[i];
+                    if (!is2d) {
+                        p[2] = posZ[i];
+                    }
+                }
+            }
+
+            if (movements != null) {
+                for (int i = 0; i < n; i++) {
+                    float[] m = movements[i];
+                    m[0] = moveX[i];
+                    m[1] = moveY[i];
+                    m[2] = moveZ[i];
+                }
+            }
+            if (useMomentum && movementsLast != null) {
+                for (int i = 0; i < n; i++) {
+                    float[] ml = movementsLast[i];
+                    ml[0] = lastMoveX[i];
+                    ml[1] = lastMoveY[i];
+                    ml[2] = lastMoveZ[i];
+                }
+            }
+            return true;
+        } catch (Throwable t) {
+            if (cudaContext != null) {
+                cudaContext.close();
+                cudaContext = null;
+            }
+            warnGpuFallback(t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName());
+            return false;
         }
     }
 

@@ -1,6 +1,7 @@
 package clans.headless;
 
 import clans.algorithms.fruchtermanreingold.ClusterMethods;
+import clans.algorithms.fruchtermanreingold.FruchtermanReingoldEngine;
 import clans.model.ClusterData;
 
 public class ClusteringWithoutGui {
@@ -49,16 +50,28 @@ public class ClusteringWithoutGui {
         public void run(){
             this.didrun=true;
             data.roundsCompleted=0;
+            boolean gpuRequested = (data.frEngine != null)
+                    ? data.frEngine.isUseGpu()
+                    : FruchtermanReingoldEngine.useGpuDefault;
+            if (gpuRequested && data.hasRoundsLimit() && data.getRoundsLimit() > 0 && !data.save_intermediate_results) {
+                int batchRounds = computeMaxCoolingRounds(data.getRoundsLimit(), data.currcool, data.cooling);
+                ClusterMethods.iterateRounds(data, batchRounds, false);
+                data.roundsCompleted = batchRounds;
+                data.posarr = data.positions;
+                stop = true;
+                synchronized (parent) {
+                    parent.notify();
+                }
+                return;
+            }
             while (stop==false){
                 data.rounds++;
+                boolean limitReached = false;
 				if (data.hasRoundsLimit()) {
                     data.roundsCompleted++;
                   
 					if (data.roundsCompleted >= data.getRoundsLimit()) {
-                        stop=true;
-                        synchronized(parent){
-                            parent.notify();
-                        }
+                        limitReached = true;
                     }
                 }
 
@@ -67,9 +80,30 @@ public class ClusteringWithoutGui {
                 data.posarr=data.positions;
                 tmpcool=(((float)((int)(data.currcool*100000)))/100000);
                 if(tmpcool<=1e-5){
+                    limitReached = true;
+                }
+                if (limitReached) {
                     stop=true;
+                    synchronized(parent){
+                        parent.notify();
+                    }
                 }
             }
+        }
+
+        private int computeMaxCoolingRounds(int limit, double startCool, double cooling) {
+            if (cooling >= 1.0 || cooling <= 0.0 || startCool <= 0.0) {
+                return limit;
+            }
+            double c = startCool;
+            for (int r = 1; r <= limit; r++) {
+                c *= cooling;
+                float tmp = (((float) ((int) (c * 100000))) / 100000);
+                if (tmp <= 1e-5f) {
+                    return r;
+                }
+            }
+            return limit;
         }
 
     }
