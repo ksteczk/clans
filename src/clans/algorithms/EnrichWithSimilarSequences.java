@@ -4,6 +4,7 @@ import java.util.*;
 import java.io.*;
 
 import clans.UnusedHspLikeThingPreviouslyCalledProghsp;
+import clans.io.BlastTempFiles;
 import clans.io.ThreadedStreamReader;
 import clans.model.proteins.AminoAcidSequence;
 
@@ -67,13 +68,17 @@ public class EnrichWithSimilarSequences {
         }//end writing blast db
         System.out.println("formatting new blast database "+tmpdbname);
         if(cmd.length()>0){
-            temp_vector.addElement(cmd);
+            Collections.addAll(temp_vector, cmd.trim().split("\\s+"));
         }
-        String[] cmdarr=formatdbpath.split("\\s+");
-        for(int i=cmdarr.length-1;i>=0;i--){
-            temp_vector.add(0,cmdarr[i]);
+        String[] cmdarr=formatdbpath.trim().split("\\s+");
+        for(int i=0;i<cmdarr.length;i++){
+            temp_vector.addElement(cmdarr[i]);
         }//end for i
-        temp_vector.addElement("-i");
+        if(BlastTempFiles.isMakeBlastDbCommand(formatdbpath)){
+            temp_vector.addElement("-in");
+        }else{
+            temp_vector.addElement("-i");
+        }
         temp_vector.addElement(tmpdbname);
         cmdarr=new String[temp_vector.size()];
         temp_vector.copyInto(cmdarr);
@@ -248,22 +253,43 @@ public class EnrichWithSimilarSequences {
         if(cmd.length()>0){
             cmdvec.add(cmd);//pre-command (i.e. nice)
         }
-        String[] cmdarr=blastpath.split("\\s+");
+        String[] cmdarr=blastpath.trim().split("\\s+");
         for(int i=0;i<cmdarr.length;i++){
             cmdvec.addElement(cmdarr[i]);
         }
-        cmdvec.addElement("-i");//input
-        cmdvec.addElement(dbname);//input file
-        cmdvec.addElement("-e");//maximum evalue
-        cmdvec.addElement(String.valueOf(findeval));//maxeval
-        cmdvec.addElement("-d");//databases to search
-        cmdvec.addElement(dbname);//databases
-        cmdvec.addElement("-b");
-        cmdvec.addElement(String.valueOf(1));
-        cmdvec.addElement("-v");//one line descriptions
-        cmdvec.addElement(String.valueOf(10000));//get 10000 max
-        cmdvec.addElement("-a");//multiprocessing?
-        cmdvec.addElement(String.valueOf(cpu));//no. of cpu's to use
+        if(BlastTempFiles.isLegacyBlastCommand(blastpath)){
+            cmdvec.addElement("-i");//input
+            cmdvec.addElement(dbname);//input file
+            cmdvec.addElement("-e");//maximum evalue
+            cmdvec.addElement(String.valueOf(findeval));//maxeval
+            cmdvec.addElement("-d");//databases to search
+            cmdvec.addElement(dbname);//databases
+            cmdvec.addElement("-b");
+            cmdvec.addElement(String.valueOf(1));
+            cmdvec.addElement("-v");//one line descriptions
+            cmdvec.addElement(String.valueOf(10000));//get 10000 max
+            cmdvec.addElement("-a");//multiprocessing?
+            cmdvec.addElement(String.valueOf(cpu));//no. of cpu's to use
+        }else{
+            cmdvec.addElement("-query");
+            cmdvec.addElement(dbname);
+            cmdvec.addElement("-evalue");
+            cmdvec.addElement(String.valueOf(findeval));
+            cmdvec.addElement("-db");
+            cmdvec.addElement(dbname);
+            cmdvec.addElement("-num_alignments");
+            cmdvec.addElement("1");
+            cmdvec.addElement("-num_descriptions");
+            cmdvec.addElement("10000");
+            if(!blastpath.contains("-num_threads")){
+                cmdvec.addElement("-num_threads");
+                cmdvec.addElement(String.valueOf(Math.max(1, cpu)));
+            }
+            if(!blastpath.contains("-mt_mode") && !blastpath.toLowerCase().contains("psiblast")){
+                cmdvec.addElement("-mt_mode");
+                cmdvec.addElement("1");
+            }
+        }
         cmdarr=new String[cmdvec.size()];
         cmdvec.copyInto(cmdarr);
         StringBuffer inout=new StringBuffer();
@@ -453,22 +479,43 @@ public class EnrichWithSimilarSequences {
         if(cmd.length()>0){
             cmdvec.add(cmd);//pre-command (i.e. nice)
         }
-        String[] cmdarr=blastpath.split("\\s+");
+        String[] cmdarr=blastpath.trim().split("\\s+");
         for(int i=0;i<cmdarr.length;i++){
             cmdvec.addElement(cmdarr[i]);
         }
-        cmdvec.addElement("-i");//input
-        cmdvec.addElement(basename+".query");//input file
-        cmdvec.addElement("-e");//maximum evalue
-        cmdvec.addElement(String.valueOf(findeval));//maxeval
-        cmdvec.addElement("-d");//databases to search
-        cmdvec.addElement(dbstring.trim());//databases
-        cmdvec.addElement("-b");
-        cmdvec.addElement(String.valueOf(1));
-        cmdvec.addElement("-v");//one line descriptions
-        cmdvec.addElement(String.valueOf(10000));//get 10000 max
-        cmdvec.addElement("-a");//multiprocessing?
-        cmdvec.addElement(String.valueOf(cpu));//no. of cpu's to use
+        if(BlastTempFiles.isLegacyBlastCommand(blastpath)){
+            cmdvec.addElement("-i");//input
+            cmdvec.addElement(basename+".query");//input file
+            cmdvec.addElement("-e");//maximum evalue
+            cmdvec.addElement(String.valueOf(findeval));//maxeval
+            cmdvec.addElement("-d");//databases to search
+            cmdvec.addElement(dbstring.trim());//databases
+            cmdvec.addElement("-b");
+            cmdvec.addElement(String.valueOf(1));
+            cmdvec.addElement("-v");//one line descriptions
+            cmdvec.addElement(String.valueOf(10000));//get 10000 max
+            cmdvec.addElement("-a");//multiprocessing?
+            cmdvec.addElement(String.valueOf(cpu));//no. of cpu's to use
+        }else{
+            cmdvec.addElement("-query");
+            cmdvec.addElement(basename+".query");
+            cmdvec.addElement("-evalue");
+            cmdvec.addElement(String.valueOf(findeval));
+            cmdvec.addElement("-db");
+            cmdvec.addElement(dbstring.trim());
+            cmdvec.addElement("-num_alignments");
+            cmdvec.addElement("1");
+            cmdvec.addElement("-num_descriptions");
+            cmdvec.addElement("10000");
+            if(!blastpath.contains("-num_threads")){
+                cmdvec.addElement("-num_threads");
+                cmdvec.addElement(String.valueOf(Math.max(1, cpu)));
+            }
+            if(!blastpath.contains("-mt_mode") && !blastpath.toLowerCase().contains("psiblast")){
+                cmdvec.addElement("-mt_mode");
+                cmdvec.addElement("1");
+            }
+        }
         cmdarr=new String[cmdvec.size()];
         cmdvec.copyInto(cmdarr);
         StringBuffer inout=new StringBuffer();
@@ -501,11 +548,13 @@ public class EnrichWithSimilarSequences {
                     }
                 }
                 while (pinread.done==false){
-                    try{
-                        this.wait(10l);
-                    }catch(InterruptedException e2){
-                        System.err.println("interrupted sleep in blastthread");
-                        e2.printStackTrace();
+                    synchronized(inout){
+                        try{
+                            inout.wait(10l);
+                        }catch(InterruptedException e2){
+                            System.err.println("interrupted sleep in blastthread");
+                            e2.printStackTrace();
+                        }
                     }
                 }
             }catch (InterruptedException e){

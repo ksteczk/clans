@@ -17,10 +17,12 @@ public class WindowHelp extends javax.swing.JDialog {
 
 	public WindowHelp(java.awt.Frame parent, boolean modal) {
 		super(parent, modal);
+		ModernUiTheme.installOnce();
 		initComponents();
 	}
 
 	private void initComponents() {
+		setTitle("CLANS Help");
 		jPanel1 = new javax.swing.JPanel();
 		toptextfield = new javax.swing.JTextField();
 		jPanel2 = new javax.swing.JPanel();
@@ -33,37 +35,37 @@ public class WindowHelp extends javax.swing.JDialog {
 		setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
 		jPanel1.setLayout(new javax.swing.BoxLayout(jPanel1, javax.swing.BoxLayout.X_AXIS));
 
-		toptextfield.setBackground(new java.awt.Color(255, 255, 255));
-		toptextfield.setEditable(false);
-		toptextfield.setHorizontalAlignment(javax.swing.JTextField.CENTER);
-		toptextfield.setText("Help");
+		toptextfield.setText("CLANS Help");
+		ModernUiTheme.styleDialogHeader(toptextfield);
 		jPanel1.add(toptextfield);
 
 		getContentPane().add(jPanel1, java.awt.BorderLayout.NORTH);
 
 		jPanel2.setLayout(new javax.swing.BoxLayout(jPanel2, javax.swing.BoxLayout.X_AXIS));
-
-		jPanel2.setPreferredSize(new java.awt.Dimension(600, 400));
 		jScrollPane1.setViewportView(helptextarea);
+		ModernUiTheme.styleDialogTextArea(helptextarea, jScrollPane1, 660, 440);
+		helptextarea.setCaretPosition(0);
 
 		jPanel2.add(jScrollPane1);
 
 		getContentPane().add(jPanel2, java.awt.BorderLayout.CENTER);
 
-		jPanel3.setLayout(new java.awt.GridLayout());
+		jPanel3.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 0, 0));
 
-		jButton1.setText("OK (Close)");
+		jButton1.setText("Close");
 		jButton1.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				jButton1ActionPerformed(evt);
 			}
 		});
+		ModernUiTheme.styleFooterPanel(jPanel3, jButton1);
 
 		jPanel3.add(jButton1);
 
 		getContentPane().add(jPanel3, java.awt.BorderLayout.SOUTH);
 
 		pack();
+		setLocationRelativeTo(getParent());
 	}
 
 	private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_jButton1ActionPerformed
@@ -131,7 +133,7 @@ public class WindowHelp extends javax.swing.JDialog {
 			+ "   File:\n"
 			+ "           -Load run: Load a CLANS savefile (or a BioLayout input file).\n"
 			+ "           -Save run: Save current clustering to file.\n"
-			+ "           -Add sequences: Do that from the command line via -olddata & -newseqs (see above).\n"
+			+ "           -Add sequences: Run from command line via -olddata & -newseqs (supports -cpu > 1 and -saveto; see -help / CLI_OPTIONS.md).\n"
 			+ "           -Save matrix values: Save only the matrix containing attraction values for the sequences.\n"
 			+ "           -Save 2d graph data: Save the current position of all sequences (the 2d representation) & the sequence names to a file.\n"
 			+ "           -Print: print the current view (scaled to fit on one page)\n"

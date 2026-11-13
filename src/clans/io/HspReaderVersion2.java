@@ -83,7 +83,7 @@ public class HspReaderVersion2 {
             //int identities;
             float score=-1;
             while((inline=inread.readLine())!=null){
-                if(inline.contains("<Iteration_query-def>")){
+                if(inline.contains("<Iteration_query-def>") || inline.contains("<BlastOutput_query-def>")){
                     qname=inline.substring(inline.indexOf(">")+1,inline.indexOf("</"));
                 }else if(inline.contains("<Hit_def>")){
                     hname=inline.substring(inline.indexOf(">")+1,inline.indexOf("</"));
@@ -94,9 +94,7 @@ public class HspReaderVersion2 {
                         System.err.println("ERROR, unable to parse int from '"+inline.substring(inline.indexOf(">")+1,inline.indexOf("</"))+"'");
                         hlength=-1;
                     }
-                }else if(inline.contains("<Hit_def>")){
-                    hname=inline.substring(inline.indexOf(">")+1,inline.indexOf("</"));
-                }else if(inline.contains("<Iteration_query-len>")){
+                }else if(inline.contains("<Iteration_query-len>") || inline.contains("<BlastOutput_query-len>")){
                     try{
                         qlength=Integer.parseInt(inline.substring(inline.indexOf(">")+1,inline.indexOf("</")));
                     }catch (NumberFormatException ne){

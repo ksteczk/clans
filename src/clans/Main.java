@@ -6,11 +6,12 @@ import java.util.*;
 
 import clans.algorithms.EnrichWithSimilarSequences;
 import clans.algorithms.ClusterDetection;
+import clans.algorithms.fruchtermanreingold.ClusterMethods;
 import clans.algorithms.fruchtermanreingold.FruchtermanReingoldEngine;
 import clans.gui.ProgramWindow;
 import clans.headless.ClusteringWithoutGui;
 import clans.io.AlignmentHandling;
-import clans.io.Blast;
+import clans.io.BlastTempFiles;
 import clans.io.BlastVersion2;
 import clans.io.ClusterDataLoadHelper;
 import clans.model.ClusterData;
@@ -27,7 +28,7 @@ public class Main {
 			docalc = false;
 
 		} else if (args.length == 1) {
-			if (args[0].charAt(0) != '-') {
+			if (args[0].length() > 0 && !args[0].equals("?") && args[0].charAt(0) != '-') {
 				input_filename = args[0];
 				docalc = false;
 				args = new String[0];
@@ -58,6 +59,8 @@ public class Main {
 			return;
 		}
 
+		resolveDerivedDefaults();
+
 		FruchtermanReingoldEngine.fixMomentumCopy = fixMomentum;
 
 		if (!start_computations()) {
@@ -73,11 +76,14 @@ public class Main {
 	static String cmd = "";// command to prepend to anything the system executes (i.e. nice -19)
 
 	static String blastpath = "blastp ";// command necessary to start blast (if path location is needed don't forget it)
+	static boolean blastpathExplicit = false;
 	static int blastblocks = 50;// the number of sequences to do at the same time in one blast
 	static boolean addblastvbparam = true;// check to see whether I have more sequences than blast would normally return
 											// hits for
-	static String formatdbpath = "makeblastdb -dbtype prot";// command needed to execute formatdb (since blast+ 2.2.26
-															// -dbtype is no longer an optional entry)
+	static String formatdbpath = "makeblastdb -dbtype prot";// command needed to execute formatdb/makeblastdb
+	static boolean formatdbpathExplicit = false;
+	static boolean useLegacyBlast = false;
+	static int mtMode = 1;// default BLAST+ -mt_mode (1 = split by queries)
 	static String[] referencedb = new String[0];// holds the databases to blast against to generate psiblast profiles
 
 	static boolean skipcheckdone = true; // check for a DONE in tmpblasthsp and then skip all further checks (if false)
@@ -91,13 +97,14 @@ public class Main {
 	static int cpu = 1; // how many cpu's should I use
 	static boolean useallrounds = false;// do you want to use all or oly the last psiblast round for computing
 										// confidences?
-	static String saveblastname = "tmpblasthsp.txt";// name of blast savefile
+	static String saveblastname = "tmpblasthsp.txt";// name of blast cache file (auto-derived from input if not explicit)
+	static boolean saveblastnameExplicit = false;
 	static boolean readblast = true;// do I want to read blasts from a savefile?
 	static boolean lowmem = false;// do I want to temporarily save results to hdd?
 	static boolean save_intermediate_results = false;// do I want to save my sequence positions in 3d?
 	static boolean docalc = true;// do I want to do calculations or just open a clustertest window?
 	static boolean nographics = false;// do I want to NOT start the graphical interface?
-	static boolean fixMomentum = false;// opt-in fix for legacy shiftMovementsToLastMovements shallow-copy behavior
+	static boolean fixMomentum = true;// default: carry previous-round momentum vectors properly; -fixmomentum F restores legacy behavior
 	static String savetoname = null;// define a savefile to save results to (only if used in conjunction with -dorounds
 									// and -load)
 	static boolean initialize = false; // if true will initialize the clustermap upon loading
@@ -116,61 +123,128 @@ public class Main {
 	static int maxenrichseqsnum = -1;
 	static int exhaustive = 1;// if I add new sequences do the fast version and only look for one way blast hits!
 
-	static void print_usage_help() {
-		System.out.println("USAGE: java -jar clans.jar [options]");
-		System.out.println("If a outOfMemoryError occurs, try running it via java -Xmx###m -jar programname options");
-		System.out.println("where ### is the number of megabytes of ram you are willing to allocate to this process");
-		System.out.println("-------------------OPTIONS--------------------");
-		System.out.println("-? print this information");
-		System.out.println("-conf name of configuration file (def: clans.conf)");
-		System.out.println("-infile name of input file");
-		System.out.println("-load name-of-savefile");
-		System.out.println("-rounds (int) (def:" + dorounds
-				+ ") how many rounds to cluster for (only with -load and -saveto)");
-		System.out
-				.println("-saveto String where to save the results to (only with -load and -rounds)");
-		System.out.println("-clusterConvex boolean if true saves groups from convex clustering (def: " + clusterConvex + ", only with -load, -rounds, and -saveto)");
-		System.out.println("-minClusterSeqNum minimum number of sequences in clustered computed with -clusterConvex (def: " + minClusterSeqNum + ", only with -load, -rounds, -saveto, and -clusterConvex)");
-		System.out.println("-stdevCutoff standard deviation cutoff with -clusterConvex (def: " + stdevCutoff + ", only with -load, -rounds, -saveto, and -clusterConvex)");
+	static void resetDefaults() {
+		errbuff = new StringBuffer();
+		conffilename = "clans.conf";
+		infilename = "stdin";
+		cmd = "";
+		blastpath = "blastp ";
+		blastpathExplicit = false;
+		blastblocks = 50;
+		addblastvbparam = true;
+		formatdbpath = "makeblastdb -dbtype prot";
+		formatdbpathExplicit = false;
+		useLegacyBlast = false;
+		mtMode = 1;
+		referencedb = new String[0];
+		skipcheckdone = true;
+		eval = 10;
+		pval = 0.1;
+		coverage = 0f;
+		scval = -1f;
+		ident = 0f;
+		minconf = 6f;
+		verbose = 1;
+		cpu = 1;
+		useallrounds = false;
+		saveblastname = "tmpblasthsp.txt";
+		saveblastnameExplicit = false;
+		readblast = true;
+		lowmem = false;
+		save_intermediate_results = false;
+		docalc = true;
+		nographics = false;
+		fixMomentum = true;
+		savetoname = null;
+		initialize = false;
+		dorounds = -1;
+		clusterConvex = false;
+		minClusterSeqNum = 2;
+		stdevCutoff = 0.5f;
+		olddata = "";
+		newseqs = "";
+		input_filename = null;
+		enrichseqs = false;
+		gatherseqseval = 1e-10;
+		rmseqseval = 1e-25;
+		maxenrichseqsnum = -1;
+		exhaustive = 1;
+	}
 
-		System.out.println("-initialize boolean (t/F) if true randomly initializes the graph in runs without GUI");
-		System.out.println("-loadalt name-of-alternate-format-savefile");
-		System.out.println("-lowmem t/F (doesn't do much at the moment)");
-		System.out.println("-cmd String to prepend to all commands (i.e nice (unix) cmd (windows)) (def: \"\")");
-		System.out.println("-blastpath \"path to blast [options]\" (def: " + blastpath + ")");
-		System.out.println("-blastblocks \"number of sequences to search in one blast\" (def: " + blastblocks + ")");
-		System.out
-				.println("-addblastvb \"check to see whether you have more than the default 250/500 sequences blast returns hits for\" (def:"
-						+ addblastvbparam + ")");
-		System.out.println("-formatdbpath \"path to formatdb executable\" (def: " + formatdbpath + ")");
-		System.out.println("-referencedb \"databases to psiblast against to generate the profile\"");
-		System.out
-				.println("-skipcheckdone \"check for a DONE in the tmpblasthsp file and skip further checks if found\" (def:"
-						+ skipcheckdone + ")");
-		System.out.println("-eval maximum e-value to collect hits for (def: 10)");
-		System.out.println("-pval maximum p-value to collect hits for (def: 0.1)");
-		System.out
-				.println("-scval minimum score/query_length to collect hits for (def: -1);(if >=0 it disables the P-value and E-value filters and returns the scores normalized from 0-1 as attraction values!)");
-		System.out.println("-verbose verbosity of the program (def:1)");
-		System.out.println("-cpu number of CPU to use (def: 1)");
-		System.out.println("-readblast T/f read former blast results");
-		System.out.println("-savepos t/F save position data during each round (in file <INPUT_FILE>.savepos)");
-		System.out.println("-docalc T/f do calculation or just load interface");
-		System.out
-				.println("-nographics t/F only do the blast runs; no graphical interface, results are saved to tmpblasthsp.txt");
-		System.out.println("-olddata name of savefile (def: \"\")");
-		System.out
-				.println("-newseqs filename with new sequences to add to cluster (need to specify olddata) (def: \"\")");
-		System.out.println("-enrichseqs t/F take newseqs as such or enrich with close relatives (blast/psiblast)");
-		System.out
-				.println("-gatherseqseval gather sequences for blast hits up to this evalue (in enrichment) (def: 1e-10)");
-		System.out.println("-rmseqseval remove sequences more similar than rmseqseval (in enrichment) (def: 1e-20)");
-		System.out
-				.println("-maxenrichseqsnum get at most this number of sequences for each query (in enrichment) (def: unlimited)");
-		System.out.println("-exhaustive (number) 0=one way search; 1=backvalidation; 2=redo all blast runs (def: 1)");
-		System.out.println("            when adding sequences, calculate the pairwise blast values by(see above)");
-		System.out.println("-fixmomentum t/F preserve previous-round momentum vectors instead of legacy zeroing behavior");
-		System.out.println("-------------------OPTIONS--------------------");
+	static void resolveDerivedDefaults() {
+		if (cpu < 1) {
+			cpu = 1;
+		}
+		if (useLegacyBlast) {
+			if (!blastpathExplicit) {
+				blastpath = "blastpgp";
+			}
+			if (!formatdbpathExplicit) {
+				formatdbpath = "formatdb -p T";
+			}
+		} else {
+			if (!blastpathExplicit) {
+				blastpath = "blastp ";
+			}
+			if (!formatdbpathExplicit) {
+				formatdbpath = "makeblastdb -dbtype prot";
+			}
+		}
+		if (!saveblastnameExplicit) {
+			saveblastname = BlastTempFiles.defaultSaveBlastName(infilename, olddata, newseqs);
+		}
+	}
+
+	static String buildUsageHelpText() {
+		StringBuilder sb = new StringBuilder();
+		sb.append("USAGE: java -jar clans.jar [options]\n");
+		sb.append("For large datasets: java -Xmx4g -jar clans.jar [options]\n");
+		sb.append("See CLI_OPTIONS.md for full option reference and build instructions.\n");
+		sb.append("-------------------OPTIONS--------------------\n");
+		sb.append("-help | --help | -?   Print this summary of available options\n");
+		sb.append("-conf | -c <file>     Configuration file (def: clans.conf)\n");
+		sb.append("-infile | -i <file>   Input FASTA sequence file (def: stdin)\n");
+		sb.append("-load | -l <file>     Load existing .clans file (skips BLAST)\n");
+		sb.append("-rounds <int>         Clustering rounds in headless mode (def: ").append(dorounds).append(")\n");
+		sb.append("-saveto <file>        Save .clans results (headless -infile, -load/-rounds, or -newseqs)\n");
+		sb.append("-initialize t/F       Randomly initialize positions in headless mode (def: ").append(initialize).append(")\n");
+		sb.append("-nographics t/F       Headless mode without GUI (def: ").append(nographics).append(")\n");
+		sb.append("-docalc T/f           Run BLAST/GUI calculation or open GUI directly (def: ").append(docalc).append(")\n");
+		sb.append("-cpu <int>            Number of threads / CPUs to use (def: ").append(cpu).append(")\n");
+		sb.append("-fixmomentum T/f      Carry over previous-round momentum (def: T; use F for legacy bug)\n");
+		sb.append("-blastpgp [t/F]       Use legacy blastpgp + formatdb instead of BLAST+ blastp/makeblastdb (def: F)\n");
+		sb.append("-mt_mode <0|1|2>      BLAST+ multi-thread mode: 0=auto, 1=queries, 2=db (def: ").append(mtMode).append(")\n");
+		sb.append("-blastpath \"<cmd>\"    BLAST executable + custom args (def: ").append(blastpath.trim()).append(")\n");
+		sb.append("-formatdbpath \"<cmd>\" Database formatter + args (def: ").append(formatdbpath).append(")\n");
+		sb.append("-blastblocks <int>    Queries per BLAST invocation block (def: ").append(blastblocks).append(")\n");
+		sb.append("-addblastvb T/f       Auto-set -num_descriptions/-num_alignments (-v/-b) when N>250 (def: T)\n");
+		sb.append("-tmpblasthsp <file>   BLAST intermediate cache file (def: tmpblasthsp_<basename>.txt)\n");
+		sb.append("-readblast T/f        Resume/read cached BLAST results from tmpblasthsp file (def: T)\n");
+		sb.append("-eval <double>        Maximum BLAST E-value (def: ").append(eval).append(")\n");
+		sb.append("-pval <double>        Maximum P-value cutoff for HSPs (def: ").append(pval).append(")\n");
+		sb.append("-scval <float>        Score/query_length cutoff if >=0 (def: ").append(scval).append(")\n");
+		sb.append("-referencedb \"<dbs>\"  Reference databases for PSI-BLAST profiles\n");
+		sb.append("-cmd \"<prefix>\"       Command prefix prepended to external processes (e.g. nice)\n");
+		sb.append("-savepos t/F          Save intermediate coordinates per round to .savepos (def: F)\n");
+		sb.append("-clusterConvex t/F    Run convex clustering when saving headless (def: F)\n");
+		sb.append("-minClusterSeqNum <n> Minimum sequences per convex cluster (def: ").append(minClusterSeqNum).append(")\n");
+		sb.append("-stdevCutoff <float>  Std-dev cutoff for convex clustering (def: ").append(stdevCutoff).append(")\n");
+		sb.append("-olddata <file>       Existing .clans file to add sequences to\n");
+		sb.append("-newseqs <file>       FASTA file with new sequences to add (requires -olddata)\n");
+		sb.append("-exhaustive <0|1|2>   Add-seq BLAST mode: 0=one-way, 1=backvalidation, 2=full rerun (def: ").append(exhaustive).append(")\n");
+		sb.append("-enrichseqs t/F       Enrich -newseqs via -referencedb before adding (def: F)\n");
+		sb.append("-gatherseqseval <d>   E-value threshold for sequence enrichment (def: ").append(gatherseqseval).append(")\n");
+		sb.append("-rmseqseval <double>  Similarity filter E-value in enrichment (def: ").append(rmseqseval).append(")\n");
+		sb.append("-maxenrichseqsnum <n> Max enriched sequences per query (def: ").append(maxenrichseqsnum).append(")\n");
+		sb.append("-lowmem t/F           Use lower-memory temp handling where supported (def: F)\n");
+		sb.append("-skipcheckdone T/f    Legacy DONE-line check flag (def: T)\n");
+		sb.append("-verbose <int>        Verbosity level (def: ").append(verbose).append(")\n");
+		sb.append("----------------------------------------------");
+		return sb.toString();
+	}
+
+	static void print_usage_help() {
+		System.out.println(buildUsageHelpText());
 	}
 
 	static void print_settings() {
@@ -192,10 +266,13 @@ public class Main {
 
 		System.out.println("cmd=" + cmd);
 
+		System.out.println("blastpgp=" + useLegacyBlast);
 		System.out.println("blastpath=" + blastpath);
+		System.out.println("mt_mode=" + mtMode);
 		System.out.println("blastblocks=" + blastblocks);
 		System.out.println("addblastvb=" + addblastvbparam);
 		System.out.println("formatdbpath=" + formatdbpath);
+		System.out.println("tmpblasthsp=" + saveblastname);
 
 		System.out.print("referencedb: ");
 		for (int i = 0; i < referencedb.length; i++) {
@@ -274,17 +351,14 @@ public class Main {
 				}
 
 				// run blast
-				boolean isblastplus = true;
-				if (blastpath.contains("blastall") || blastpath.contains("blastpgp")) {
-					isblastplus = false;
-				}
+				boolean isblastplus = !BlastTempFiles.isLegacyBlastCommand(blastpath);
 				BlastVersion2 mysearchblast = new BlastVersion2(errbuff, addblastvbparam, isblastplus, cpu,
 						blastblocks, cmd, blastpath, formatdbpath, eval, pval, coverage, scval, ident, verbose,
-						saveblastname, readblast, sequence_name_internal_mapping);
+						saveblastname, readblast, sequence_name_internal_mapping, mtMode);
 				MinimalHsp[] blasthits = mysearchblast.gethits(sequences);
 				mysearchblast = null;
 
-				// start the GUI
+				// start the GUI or export headlessly
 				if (nographics == false) {
 					System.out.println("...reading data");
 					
@@ -297,6 +371,19 @@ public class Main {
 					ProgramWindow myclusterer = new ProgramWindow(myclusterdata);
 					myclusterer.setVisible(true);
 
+				} else if (savetoname != null) {
+					float[][] initPos = new float[sequence_number][ClusterData.dimensions];
+					java.util.Random rand = new java.util.Random(System.currentTimeMillis());
+					for (int i = 0; i < sequence_number; i++) {
+						for (int d = 0; d < ClusterData.dimensions; d++) {
+							initPos[i][d] = rand.nextFloat();
+						}
+					}
+					if (!saveHeadlessDataset(blasthits, ClusterMethods.removeGapsFromSequences(sequences),
+							sequence_names, sequence_name_internal_mapping, initPos, 0.1f, pval, null, null,
+							"done clustering input sequences")) {
+						return false;
+					}
 				} else {
 					System.out.println("DONE. To visualize results restart program with the -nographics F option.");
 				}
@@ -369,29 +456,17 @@ public class Main {
 					allposarr[readelements + i][2] = rand.nextFloat();
 				}
 
-				// run BLAST
-				Blast mysearchblast = new Blast(errbuff, addblastvbparam);
+				// run BLAST (multi-thread safe BLAST+/legacy pipeline)
+				boolean isblastplus = !BlastTempFiles.isLegacyBlastCommand(blastpath);
+				BlastVersion2 mysearchblast = new BlastVersion2(errbuff, addblastvbparam, isblastplus, cpu,
+						blastblocks, cmd, blastpath, formatdbpath, eval, pval, coverage, scval, ident, verbose,
+						saveblastname, readblast, sequence_name_internal_mapping, mtMode);
 				double mypval = readdata.pval;
 				float mymaxmove = readdata.maxmove;
-				MinimalHsp[] newblasthits = mysearchblast.gethits(readdata.inaln, readdata.blasthits, newaln, cmd,
-						formatdbpath, blastpath, cpu, eval, pval, coverage, scval, ident, verbose,
-						sequence_name_internal_mapping, useallrounds, lowmem, referencedb, exhaustive, readblast, true);
-
-				// add only the new matches
-				ArrayList<MinimalHsp> addblasthits = new ArrayList<MinimalHsp>();
-				for (int i = newblasthits.length; --i >= 0;) {
-					if (newblasthits[i].query >= readelements || newblasthits[i].hit >= readelements) {
-						addblasthits.add(newblasthits[i]);
-					}
-				}
-
-				// now I know which of the "new" blast hits to add
-				int oldnum = readdata.blasthits.length;
-				MinimalHsp[] blasthits = new MinimalHsp[oldnum + addblasthits.size()];
-				System.arraycopy(readdata.blasthits, 0, blasthits, 0, oldnum);
-				for (int i = addblasthits.size(); --i >= 0;) {
-					blasthits[oldnum + i] = (MinimalHsp) addblasthits.get(i);
-				}
+				java.awt.Color[] oldColorArr = readdata.colorarr;
+				float[] oldColorCutoffs = readdata.colorcutoffs;
+				MinimalHsp[] blasthits = mysearchblast.gethitsForAddedSequences(readdata.inaln, readdata.blasthits,
+						newaln, exhaustive);
 
 				newaln = null;
 				readdata = null;
@@ -411,8 +486,14 @@ public class Main {
 					readdata = null;
 					
 					myclusterer.setVisible(true);
+				} else if (savetoname != null) {
+					if (!saveHeadlessDataset(blasthits, sequences, sequence_names, sequence_name_internal_mapping,
+							allposarr, mymaxmove, mypval, oldColorArr, oldColorCutoffs,
+							"done adding sequences")) {
+						return false;
+					}
 				} else {
-					System.out.println("DONE. To visualize results restart program with the -nographics F option");
+					System.out.println("DONE. To visualize results restart with -nographics F or specify -saveto <file>.");
 				}
 
 			} else { // load data from olddata
@@ -498,6 +579,50 @@ public class Main {
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Runs optional headless layout rounds and convex clustering on a prepared dataset, then writes it to {@code savetoname}.
+	 */
+	private static boolean saveHeadlessDataset(MinimalHsp[] blasthits, AminoAcidSequence[] sequences,
+			String[] sequenceNames, HashMap<String, Integer> nameMapping, float[][] positions, float maxMove,
+			double pvalThreshold, java.awt.Color[] colorArr, float[] colorCutoffs, String logPrefix) {
+		ClusterData myclusterdata = new ClusterData(new MinimalHsp[0], new AminoAcidSequence[0], new String[0],
+				new HashMap<String, Integer>(), eval, pval, scval, verbose, cpu, save_intermediate_results, cmd,
+				blastpath, addblastvbparam, formatdbpath, referencedb, errbuff, savetoname);
+		myclusterdata.nographics = true;
+		if (colorArr != null && colorArr.length > 0) {
+			myclusterdata.colorarr = colorArr;
+		}
+		if (colorCutoffs != null && colorCutoffs.length > 0) {
+			myclusterdata.colorcutoffs = colorCutoffs;
+		}
+		myclusterdata.initAddedSequences(blasthits, sequences, sequenceNames, nameMapping, positions, maxMove,
+				pvalThreshold);
+		if (dorounds > 0) {
+			myclusterdata.setRoundsLimit(dorounds);
+			ClusteringWithoutGui runner = new ClusteringWithoutGui(myclusterdata);
+			for (int r = 0; r < dorounds; r++) {
+				runner.data.rounds++;
+				ClusterMethods.iterateOneRound(runner.data, false);
+			}
+		}
+		if (clusterConvex) {
+			Vector<SequenceCluster> clusters = ClusterDetection.getConvex(myclusterdata.attractionValues,
+					stdevCutoff, minClusterSeqNum, myclusterdata.elements, myclusterdata.cpu);
+			for (SequenceCluster seqCluster : clusters) {
+				myclusterdata.add_group(seqCluster.name, seqCluster.members);
+			}
+		}
+		File savefile = new File(savetoname);
+		try {
+			myclusterdata.save_to_file(savefile);
+			System.out.println(logPrefix + ", saving results to '" + savefile.getAbsolutePath() + "'");
+			return true;
+		} catch (IOException | IllegalStateException e) {
+			System.err.println(e.getMessage());
+			return false;
+		}
 	}
 
 	/**
@@ -599,7 +724,8 @@ public class Main {
 	static boolean parse_arguments(String[] args) {
 		int i = 0;
 		while (i < args.length) {
-			if (args[i].equals("?") || args[i].equals("-?")) {
+			if (args[i].equals("?") || args[i].equals("-?")
+					|| args[i].equalsIgnoreCase("-help") || args[i].equalsIgnoreCase("--help")) {
 				print_usage_help();
 				System.exit(0);
 			}
@@ -774,6 +900,11 @@ public class Main {
 			if ((args[i].equalsIgnoreCase("-blastpath")) || (args[i].equalsIgnoreCase("-blast"))) {
 				int quotesfound = 0;
 				blastpath = "";
+				blastpathExplicit = true;
+				if ((i + 1) >= args.length) {
+					System.err.println("Error reading -blastpath, missing argument.");
+					return false;
+				}
 				if (args[i + 1].indexOf("\"") == -1) {// if the next elem is not in quotes
 					i++;
 					blastpath = args[i];
@@ -833,6 +964,11 @@ public class Main {
 			if ((args[i].equalsIgnoreCase("-formatdbpath")) || (args[i].equalsIgnoreCase("-fdb"))) {
 				int quotesfound = 0;
 				formatdbpath = "";
+				formatdbpathExplicit = true;
+				if ((i + 1) >= args.length) {
+					System.err.println("Error reading -formatdbpath, missing argument.");
+					return false;
+				}
 				if (args[i + 1].indexOf("\"") == -1) {// if the next elem is not in quotes
 					i++;
 					formatdbpath = args[i];
@@ -1190,13 +1326,60 @@ public class Main {
 				i++;
 				if (i < args.length) {
 					try {
-						gatherseqseval = Integer.parseInt(args[i]);
+						maxenrichseqsnum = Integer.parseInt(args[i]);
 					} catch (NumberFormatException e) {
 						System.err.println("ERROR: unable to parse int from " + args[i] + " in -maxenrichseqsnum");
 						return false;
 					}
 				} else {
 					System.err.println("Error reading -maxenrichseqsnum, missing argument.");
+					return false;
+				}
+				i++;
+				continue;
+			}
+
+			if (args[i].equalsIgnoreCase("-blastpgp") || args[i].equalsIgnoreCase("-legacyblast")) {
+				if ((i + 1) < args.length && (args[i + 1].equalsIgnoreCase("TRUE") || args[i + 1].equalsIgnoreCase("T")
+						|| args[i + 1].equalsIgnoreCase("FALSE") || args[i + 1].equalsIgnoreCase("F"))) {
+					i++;
+					useLegacyBlast = args[i].equalsIgnoreCase("TRUE") || args[i].equalsIgnoreCase("T");
+				} else {
+					useLegacyBlast = true;
+				}
+				i++;
+				continue;
+			}
+
+			if (args[i].equalsIgnoreCase("-mt_mode") || args[i].equalsIgnoreCase("-mtmode")) {
+				i++;
+				if (i < args.length) {
+					try {
+						int parsedMode = Integer.parseInt(args[i]);
+						if (parsedMode < 0 || parsedMode > 2) {
+							System.err.println("ERROR: -mt_mode must be 0, 1, or 2 (got " + parsedMode + ")");
+							return false;
+						}
+						mtMode = parsedMode;
+					} catch (NumberFormatException e) {
+						System.err.println("ERROR: unable to parse int from " + args[i] + " in -mt_mode");
+						return false;
+					}
+				} else {
+					System.err.println("Error reading -mt_mode, missing argument.");
+					return false;
+				}
+				i++;
+				continue;
+			}
+
+			if (args[i].equalsIgnoreCase("-tmpblasthsp") || args[i].equalsIgnoreCase("-blastsavefile")) {
+				i++;
+				if (i < args.length) {
+					saveblastname = args[i];
+					saveblastnameExplicit = true;
+				} else {
+					System.err.println("Error reading -tmpblasthsp, missing argument.");
 					return false;
 				}
 				i++;

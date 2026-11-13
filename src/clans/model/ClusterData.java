@@ -577,11 +577,11 @@ public class ClusterData {
 		namesdmp_file    = loaded_data.namesdmp_file;
 		nodesdmp_file    = loaded_data.nodesdmp_file;
 
-		// be careful not to overwrite any blastpath and formatdbpath setting passed via command line
-		if (blastpath.equals("blastall -p blastp")) {// if it was not changed via command line
+		// Preserve any CLI-specified or modern default blastpath/formatdbpath unless unset
+		if ((blastpath == null || blastpath.isBlank()) && loaded_data.blastpath != null) {
 			blastpath = loaded_data.blastpath;
 		}
-		if (formatdbpath.equals("formatdb -p T")) {// if it was not changed via command line
+		if ((formatdbpath == null || formatdbpath.isBlank()) && loaded_data.formatdbpath != null) {
 			formatdbpath = loaded_data.formatdbpath;
 		}
 
@@ -1083,6 +1083,7 @@ public class ClusterData {
 		} else {
 			myrun.cluster2d = false;
 		}
+		ensureDefaultColors();
 		myrun.colorarr = colorarr;
 		myrun.colorcutoffs = colorcutoffs;
 
@@ -2071,6 +2072,72 @@ public class ClusterData {
 	 */
 	public void disableRoundsLimit() {
 		setRoundsLimit(-1);
+	}
+
+	/**
+	 * Ensures default edge color ramp and cutoffs are populated (used in headless runs before saving).
+	 */
+	public void ensureDefaultColors() {
+		int count = 10;
+		if (this.colorarr == null || this.colorarr.length == 0) {
+			java.awt.Color[] colors = new java.awt.Color[count];
+			int worst = 230;
+			float step = -((float) worst) / ((float) count);
+			for (int i = 0; i < count; i++) {
+				int c = (int) (worst + (i * step));
+				colors[i] = new java.awt.Color(c, c, c);
+			}
+			this.colorarr = colors;
+		}
+		if (this.colorcutoffs == null || this.colorcutoffs.length == 0) {
+			float[] cutoffs = new float[count];
+			for (int i = 0; i < count; i++) {
+				cutoffs[i] = usescval ? (((float) i / (float) count) * p2attfactor) : ((float) i / (float) count);
+			}
+			this.colorcutoffs = cutoffs;
+		}
+	}
+
+	/**
+	 * Initializes sequence, position, movement, attraction, and length arrays after adding new
+	 * sequences to an existing dataset (shared by GUI and headless execution).
+	 */
+	public void initAddedSequences(MinimalHsp[] blastvec, AminoAcidSequence[] allaln, String[] allnamearr,
+			HashMap<String, Integer> allnameshash, float[][] allposarr, float maxmove, double pval) {
+		this.sequences = allaln;
+		this.positions = allposarr;
+		this.blasthits = blastvec;
+		this.maxmove = maxmove;
+		this.pvalue_threshold = pval;
+		this.pval = pval;
+		this.nameshash = allnameshash;
+		this.sequence_names = allnamearr;
+		this.elements = this.sequence_names.length;
+		this.seqnum = this.elements;
+		this.posarr = this.positions;
+		this.movementsLastIteration = new float[this.elements][ClusterData.dimensions];
+		this.movements = new float[this.elements][ClusterData.dimensions];
+		this.posarrtmp = new float[this.elements][ClusterData.dimensions];
+		this.drawarrtmp = new int[this.elements][ClusterData.dimensions];
+		this.resetDrawOrder();
+		this.ensureDefaultColors();
+
+		this.compute_attraction_values();
+
+		int totalSeqs = this.sequences.length;
+		this.seqlengths = new float[totalSeqs];
+		float maxlength = 0;
+		for (int i = 0; i < totalSeqs; i++) {
+			this.seqlengths[i] = this.sequences[i].seq.replaceAll("-", "").length();
+			if (this.seqlengths[i] > maxlength) {
+				maxlength = this.seqlengths[i];
+			}
+		}
+		if (maxlength > 0) {
+			for (int i = 0; i < totalSeqs; i++) {
+				this.seqlengths[i] /= maxlength;
+			}
+		}
 	}
 
 	/**

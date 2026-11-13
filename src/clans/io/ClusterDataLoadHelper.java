@@ -48,8 +48,8 @@ public class ClusterDataLoadHelper {
     public boolean usescval=false;
     public boolean complexatt=true;
     public java.util.Vector<SequenceGroup> seqgroupsvec=new Vector<SequenceGroup>();
-    public String blastpath="blastall -p blastp";
-    public String formatdbpath="formatdb";
+    public String blastpath="blastp ";
+    public String formatdbpath="makeblastdb -dbtype prot";
     public java.util.ArrayList<File> mapfiles=new java.util.ArrayList<File>();
     public java.util.ArrayList<File> lookupfiles=new java.util.ArrayList<File>();
     public java.util.Vector<Replicates> affyfiles=null;

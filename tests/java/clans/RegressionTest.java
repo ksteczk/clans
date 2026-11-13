@@ -45,62 +45,68 @@ public class RegressionTest {
         File tinyFile = new File("tests/data/0_tiny.clans");
         assertTrue(tinyFile.exists(), "Test data tests/data/0_tiny.clans must exist");
 
-        // 10 rounds: verify numerical parity against clans_orig.jar across all 49 sequences
-        // (0_tiny.clans has cooling=1.0, where even clans_orig.jar -cpu 1 vs -cpu 4 diverges by ~0.54 by round 100)
-        ClusterData data = newEmptyClusterData(tinyFile.getAbsolutePath(), 1);
-        data.setRoundsLimit(10);
-        ClusteringWithoutGui headless = new ClusteringWithoutGui(data);
-        headless.data.load_clans_file(tinyFile.getAbsolutePath());
-        headless.data.pvalue_threshold = headless.data.pval;
-        headless.data.compute_attraction_values();
+        // Compare 10 rounds against legacy clans_orig.jar with legacy momentum mode enabled
+        boolean prevFix = FruchtermanReingoldEngine.fixMomentumCopy;
+        try {
+            FruchtermanReingoldEngine.fixMomentumCopy = false;
 
-        ClusterMethods.setRandomSeed(12345L);
-        for (int r = 0; r < 10; r++) {
-            headless.data.rounds++;
-            ClusterMethods.iterateOneRound(headless.data, false);
-        }
+            ClusterData data = newEmptyClusterData(tinyFile.getAbsolutePath(), 1);
+            data.setRoundsLimit(10);
+            ClusteringWithoutGui headless = new ClusteringWithoutGui(data);
+            headless.data.load_clans_file(tinyFile.getAbsolutePath());
+            headless.data.pvalue_threshold = headless.data.pval;
+            headless.data.compute_attraction_values();
 
-        File newOut10 = tempDir.resolve("new_tiny_10.clans").toFile();
-        headless.data.save_to_file(newOut10);
+            ClusterMethods.setRandomSeed(12345L);
+            for (int r = 0; r < 10; r++) {
+                headless.data.rounds++;
+                ClusterMethods.iterateOneRound(headless.data, false);
+            }
 
-        assertEquals(13, headless.data.rounds);
-        assertEquals(1.0, headless.data.currcool, 1e-12);
-        assertEquals(49, headless.data.elements);
+            File newOut10 = tempDir.resolve("new_tiny_10.clans").toFile();
+            headless.data.save_to_file(newOut10);
 
-        // Golden values observed from clans_orig.jar -load tests/data/0_tiny.clans -rounds 10
-        assertEquals(1.3514408f, headless.data.positions[0][0], 5e-5f);
-        assertEquals(1.4799992f, headless.data.positions[0][1], 5e-5f);
-        assertEquals(0.0f, headless.data.positions[0][2], 1e-6f);
-        assertEquals(-0.40020096f, headless.data.positions[1][0], 5e-5f);
-        assertEquals(1.1107846f, headless.data.positions[1][1], 5e-5f);
+            assertEquals(13, headless.data.rounds);
+            assertEquals(1.0, headless.data.currcool, 1e-12);
+            assertEquals(49, headless.data.elements);
 
-        File origJar = new File("clans_orig.jar");
-        if (origJar.exists()) {
-            File origOut10 = tempDir.resolve("orig_tiny_10.clans").toFile();
-            ProcessBuilder pb = new ProcessBuilder(
-                    "java", "-jar", origJar.getAbsolutePath(),
-                    "-load", tinyFile.getAbsolutePath(),
-                    "-rounds", "10",
-                    "-saveto", origOut10.getAbsolutePath());
-            pb.redirectErrorStream(true);
-            Process proc = pb.start();
-            int exit = proc.waitFor();
-            assertEquals(0, exit, "clans_orig.jar must exit cleanly");
+            // Golden values observed from clans_orig.jar -load tests/data/0_tiny.clans -rounds 10
+            assertEquals(1.3514408f, headless.data.positions[0][0], 5e-5f);
+            assertEquals(1.4799992f, headless.data.positions[0][1], 5e-5f);
+            assertEquals(0.0f, headless.data.positions[0][2], 1e-6f);
+            assertEquals(-0.40020096f, headless.data.positions[1][0], 5e-5f);
+            assertEquals(1.1107846f, headless.data.positions[1][1], 5e-5f);
 
-            ClusterDataLoadHelper origLoaded = ClusterData.load_run_from_file(origOut10);
-            ClusterDataLoadHelper newLoaded = ClusterData.load_run_from_file(newOut10);
-            assertEquals(origLoaded.rounds, newLoaded.rounds);
-            assertEquals(origLoaded.currcool, newLoaded.currcool, 1e-12);
-            assertEquals(origLoaded.posarr.length, newLoaded.posarr.length);
-            for (int i = 0; i < origLoaded.posarr.length; i++) {
-                for (int d = 0; d < 3; d++) {
-                    assertEquals(origLoaded.posarr[i][d], newLoaded.posarr[i][d], 1e-4f,
-                            "Mismatch at seq " + i + " dim " + d);
+            File origJar = new File("clans_orig.jar");
+            if (origJar.exists()) {
+                File origOut10 = tempDir.resolve("orig_tiny_10.clans").toFile();
+                ProcessBuilder pb = new ProcessBuilder(
+                        "java", "-jar", origJar.getAbsolutePath(),
+                        "-load", tinyFile.getAbsolutePath(),
+                        "-rounds", "10",
+                        "-saveto", origOut10.getAbsolutePath());
+                pb.redirectErrorStream(true);
+                Process proc = pb.start();
+                int exit = proc.waitFor();
+                assertEquals(0, exit, "clans_orig.jar must exit cleanly");
+
+                ClusterDataLoadHelper origLoaded = ClusterData.load_run_from_file(origOut10);
+                ClusterDataLoadHelper newLoaded = ClusterData.load_run_from_file(newOut10);
+                assertEquals(origLoaded.rounds, newLoaded.rounds);
+                assertEquals(origLoaded.currcool, newLoaded.currcool, 1e-12);
+                assertEquals(origLoaded.posarr.length, newLoaded.posarr.length);
+                for (int i = 0; i < origLoaded.posarr.length; i++) {
+                    for (int d = 0; d < 3; d++) {
+                        assertEquals(origLoaded.posarr[i][d], newLoaded.posarr[i][d], 1e-4f,
+                                "Mismatch at seq " + i + " dim " + d);
+                    }
                 }
             }
+        } finally {
+            FruchtermanReingoldEngine.fixMomentumCopy = prevFix;
         }
 
-        // 100 rounds: verify exact determinism between cpu=1 and cpu=4
+        // 100 rounds with default fixMomentumCopy=true: verify exact determinism between cpu=1 and cpu=4
         ClusterData d100a = newEmptyClusterData(tinyFile.getAbsolutePath(), 1);
         d100a.load_clans_file(tinyFile.getAbsolutePath());
         d100a.pvalue_threshold = d100a.pval;
@@ -301,15 +307,17 @@ public class RegressionTest {
 
     @Test
     public void fixMomentumFlagCarriesPreviousRoundMovements() {
-        assertFalse(FruchtermanReingoldEngine.fixMomentumCopy, "fixMomentumCopy must default to false");
+        assertTrue(FruchtermanReingoldEngine.fixMomentumCopy, "fixMomentumCopy must default to true");
         ClusterData dLegacy = BenchmarkRunner.createSyntheticDataset(40, 6, false, 1, 555L);
         ClusterData dFixed = BenchmarkRunner.createSyntheticDataset(40, 6, false, 1, 555L);
 
-        BenchmarkRunner.runRounds(dLegacy, 3, 555L);
-
         float[][] round1Move = new float[40][3];
         try {
+            FruchtermanReingoldEngine.fixMomentumCopy = false;
+            BenchmarkRunner.runRounds(dLegacy, 3, 555L);
+
             FruchtermanReingoldEngine.fixMomentumCopy = true;
+            ClusterMethods.setRandomSeed(555L);
             dFixed.rounds++;
             ClusterMethods.iterateOneRound(dFixed, false);
             for (int i = 0; i < 40; i++) {
@@ -325,7 +333,7 @@ public class RegressionTest {
             dFixed.rounds++;
             ClusterMethods.iterateOneRound(dFixed, false);
         } finally {
-            FruchtermanReingoldEngine.fixMomentumCopy = false;
+            FruchtermanReingoldEngine.fixMomentumCopy = true;
         }
 
         // True momentum trajectory differs cleanly from legacy aliased-zero trajectory

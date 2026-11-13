@@ -13,6 +13,7 @@ public class WindowOptions extends javax.swing.JFrame {
     private static final long serialVersionUID = -3176609803781991304L;
 
     public WindowOptions(ProgramWindow parent) {
+        ModernUiTheme.installOnce();
         this.parent=parent;
         this.setTitle("CLANS options");
         initComponents();
@@ -49,7 +50,8 @@ public class WindowOptions extends javax.swing.JFrame {
         maxmovefield = new javax.swing.JTextField();
 
         setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
-        settingpanel.setLayout(new java.awt.GridLayout(0, 2));
+        settingpanel.setLayout(new java.awt.GridLayout(0, 2, 10, 6));
+        ModernUiTheme.styleContentPanel(settingpanel);
 
         coollabel.setText("cooling");
         coollabel.setToolTipText("if <1 slowly cools the system (slows down the movement)");
@@ -68,7 +70,7 @@ public class WindowOptions extends javax.swing.JFrame {
         currcoollabel.setText("Current cooling");
         settingpanel.add(currcoollabel);
 
-        currcoolfield.setBackground(new java.awt.Color(204, 204, 204));
+        ModernUiTheme.styleTextField(currcoolfield, false);
         currcoolfield.setText("1");
         currcoolfield.setToolTipText("current \"temprature\"");
         currcoolfield.addActionListener(new java.awt.event.ActionListener() {

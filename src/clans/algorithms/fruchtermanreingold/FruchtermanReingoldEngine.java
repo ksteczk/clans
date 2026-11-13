@@ -23,11 +23,11 @@ import clans.model.proteins.MinimalAttractionValue;
 public final class FruchtermanReingoldEngine {
 
     /**
-     * When {@code false} (default), preserves the exact legacy behavior of {@code ClusterMethods.shiftMovementsToLastMovements}
-     * where {@code movementsLastIteration} is zeroed every round. When {@code true}, properly carries over previous-round
-     * movement vectors for momentum dampening.
+     * When {@code true} (default), properly carries over previous-round movement vectors for momentum dampening.
+     * When {@code false} (opt-out via {@code -fixmomentum F}), preserves the legacy behavior of
+     * {@code ClusterMethods.shiftMovementsToLastMovements} where {@code movementsLastIteration} is zeroed every round.
      */
-    public static volatile boolean fixMomentumCopy = false;
+    public static volatile boolean fixMomentumCopy = true;
 
     /**
      * When {@code true}, single-CPU unweighted repulsion uses triangular symmetry {@code j = i+1..n-1} (half the pairs);

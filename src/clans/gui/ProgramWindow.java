@@ -102,6 +102,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 	 *            file.
 	 */
 	public ProgramWindow(ClusterData data) {
+		ModernUiTheme.installOnce();
 
 		this.data = data;
 
@@ -476,7 +477,21 @@ public class ProgramWindow extends javax.swing.JFrame {
 		informAboutZoomChange();
 		
 		// we manage the buttons here so it becomes easier to change their layout
-		drawbuttonpanel.setLayout(new java.awt.GridLayout(3, 5));
+		ModernUiTheme.styleControlBar(drawbuttonpanel, jMenuBar1);
+		ModernUiTheme.styleToolbarButton(initializeButton, false);
+		ModernUiTheme.styleToolbarButton(startStopResumeButton, true);
+		ModernUiTheme.styleTextField(roundsCompletedTextfield, true);
+		ModernUiTheme.styleToolbarButton(showSelectedButton, false);
+		ModernUiTheme.styleToolbarButton(selectionOrMovementModeButton, false);
+		ModernUiTheme.styleToolbarButton(setThresholdButton, false);
+		ModernUiTheme.styleTextField(textfield_threshold_value, false);
+		ModernUiTheme.styleTextField(textfield_info_min_blast_evalue, true);
+		ModernUiTheme.styleToolbarButton(selectionButton, false);
+		ModernUiTheme.styleCheckBox(showSequenceNamesCheckbox);
+		ModernUiTheme.styleCheckBox(showSequenceNumbersCheckbox);
+		ModernUiTheme.styleCheckBox(showConnectionsCheckbox);
+		ModernUiTheme.styleToolbarButton(zoomOnSelectedButton, false);
+		ModernUiTheme.styleToolbarButton(resetZoomButton, false);
 
 		// row 1
 		drawbuttonpanel.add(initializeButton);
@@ -3966,42 +3981,12 @@ public class ProgramWindow extends javax.swing.JFrame {
 	public void initaddedseqs(MinimalHsp[] blastvec, AminoAcidSequence[] allaln, String[] allnamearr,
 			HashMap<String, Integer> allnameshash, int[] newnumarr, float[][] allposarr, float maxmove, double pval,
 			boolean useselectedonly) {
-		// initialize the necessary variable for the case where new sequences are added to an existing run.
-		data.sequences = allaln;
-		data.positions = allposarr;
-		data.blasthits = blastvec;
-		data.maxmove = maxmove;
-		data.pvalue_threshold = pval;
+		data.initAddedSequences(blastvec, allaln, allnamearr, allnameshash, allposarr, maxmove, pval);
 		textfield_threshold_value.setText(String.valueOf(data.pvalue_threshold));
 		textfield_info_min_blast_evalue.setText(String.valueOf(data.pvalue_threshold));
 		data.selectedSequencesIndices = newnumarr;
-		data.nameshash = allnameshash;
-		data.sequence_names = allnamearr;
-		data.elements = data.sequence_names.length;
-		data.posarr = data.positions;
-		data.movementsLastIteration = new float[data.elements][ClusterData.dimensions];
-		data.movements = new float[data.elements][ClusterData.dimensions];
-		data.posarrtmp = new float[data.elements][ClusterData.dimensions];
-		data.drawarrtmp = new int[data.elements][ClusterData.dimensions];
-		data.resetDrawOrder();
-
-		data.compute_attraction_values();
-
 		moveOnlySelectedSequencesCheckbox.setSelected(useselectedonly);
-		int seqnum = data.sequences.length;
-		System.out.println("seqnum=" + seqnum);
-		data.seqlengths = new float[seqnum];
-		float maxlength = 0;
-		for (int i = 0; i < seqnum; i++) {
-			data.seqlengths[i] = data.sequences[i].seq.replaceAll("-", "").length();
-			if (data.seqlengths[i] > maxlength) {
-				maxlength = data.seqlengths[i];
-			}
-		}
-		for (int i = 0; i < seqnum; i++) {
-			data.seqlengths[i] /= maxlength;
-		}
-
+		System.out.println("seqnum=" + data.sequences.length);
 	}
 
 	// --------------------------------------------------------------------------

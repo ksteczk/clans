@@ -283,7 +283,7 @@ public class BlastHitHandling {
             System.out.println("actual psiblast run on "+inaln[referenceseqnum].name);
             blastcommand=blastpath+" -db "+basename+" -html -show_gis -evalue "+mineval+" -query "+tmpfilestring+" -in_pssm "+tmpcheckfile;
         }else{//if I only want to use the sequences database it is a lot easier
-            if(blastpath.contains("blastall")){//non blast+ version
+            if(blastpath.contains("blastall") || blastpath.contains("blastpgp")){//non blast+ version
                 blastcommand=blastpath+" -d "+basename+" -T T -e "+mineval+" -i "+tmpfilestring;//input will be stdin//or alternately a infile
             }else{//blast+ version of the programs
                 blastcommand=blastpath+" -db "+basename+" -html -show_gis -evalue "+mineval+" -query "+tmpfilestring;//input will be stdin//or alternately a infile
@@ -359,50 +359,9 @@ public class BlastHitHandling {
         //    System.out.println("hit:"+retarr[i].hname+" pval="+retarr[i].pvalue);
         //}
         //now remove the temporary files
-        File rmfile=new File(basename);
-        if(rmfile.exists()){
-            rmfile.delete();
-        }
-        rmfile=new File(basename+".query");
-        if(rmfile.exists()){
-            rmfile.delete();
-        }
-        rmfile=new File(basename+".chkpnt");
-        if(rmfile.exists()){
-            rmfile.delete();
-        }
-        rmfile=new File(basename+".psd");
-        if(rmfile.exists()){
-            rmfile.delete();
-        }
-        rmfile=new File(basename+".phr");
-        if(rmfile.exists()){
-            rmfile.delete();
-        }
-        rmfile=new File(basename+".pin");
-        if(rmfile.exists()){
-            rmfile.delete();
-        }
-        rmfile=new File(basename+".pnd");
-        if(rmfile.exists()){
-            rmfile.delete();
-        }
-        rmfile=new File(basename+".pni");
-        if(rmfile.exists()){
-            rmfile.delete();
-        }
-        rmfile=new File(basename+".psi");
-        if(rmfile.exists()){
-            rmfile.delete();
-        }
-        rmfile=new File(basename+".psq");
-        if(rmfile.exists()){
-            rmfile.delete();
-        }
-        rmfile=new File("formatdb.log");
-        if(rmfile.exists()){
-            rmfile.delete();
-        }
+        BlastTempFiles.deleteDatabaseFiles(basename);
+        BlastTempFiles.deleteQuietly(new File(basename+".query"));
+        BlastTempFiles.deleteQuietly(new File(basename+".chkpnt"));
         return retarr;
     }//end gethsps
     

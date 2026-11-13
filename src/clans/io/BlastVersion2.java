@@ -14,10 +14,15 @@ public class BlastVersion2 {
     //2. always use a thread
     //3. allow use of blast+ as well as legacy blast
     public BlastVersion2(StringBuffer errbuff, boolean addblastvbparam, boolean isblastplus, int cpu, int blastblocksize, String cmd, String blastpath, String formatdbpath, double eval, double pval, float coverage, float scval, float ident, int verbose, String saveblastname, boolean readblast, HashMap<String,Integer> nameshash) {
+        this(errbuff, addblastvbparam, isblastplus, cpu, blastblocksize, cmd, blastpath, formatdbpath, eval, pval,
+                coverage, scval, ident, verbose, saveblastname, readblast, nameshash, 1);
+    }
+
+    public BlastVersion2(StringBuffer errbuff, boolean addblastvbparam, boolean isblastplus, int cpu, int blastblocksize, String cmd, String blastpath, String formatdbpath, double eval, double pval, float coverage, float scval, float ident, int verbose, String saveblastname, boolean readblast, HashMap<String,Integer> nameshash, int mtMode) {
         this.errbuff = errbuff;
         this.addblastvbparam = addblastvbparam;
         this.isblastplus = isblastplus;
-        this.cpu = cpu;
+        this.cpu = Math.max(1, cpu);
         this.blastblocksize = blastblocksize;
         this.cmd = cmd;
         this.blastpath = blastpath;
@@ -31,6 +36,7 @@ public class BlastVersion2 {
         this.saveblastname = saveblastname;
         this.nameshash = nameshash;
         this.readblast = readblast;
+        this.mtMode = mtMode;
     }
     //the global variable that are the same for all blast runs
     StringBuffer errbuff;
@@ -38,9 +44,10 @@ public class BlastVersion2 {
     boolean isblastplus;
     boolean readblast = true;//check for old blast results
     final Vector<AminoAcidSequence> queryvec = new Vector<AminoAcidSequence>();//will synchronize over this, hence final!
-    final Integer syncdone = new Integer(1);//synchronize the "thread done" checks on this one
-    final Integer filesync = new Integer(1);//synchronize writing to a file on this one
+    final Object syncdone = new Object();//synchronize the "thread done" checks on this one
+    final Object filesync = new Object();//synchronize writing to a file on this one
     int cpu = 1;
+    int mtMode = 1;
     int blastblocksize = 1;
     String cmd;
     String blastpath;
@@ -57,7 +64,16 @@ public class BlastVersion2 {
 
     //I need a method to get hits for a full set of sequences
     public MinimalHsp[] gethits(AminoAcidSequence[] queryseqs) {
+        return gethits(queryseqs, queryseqs);
+    }
+
+    /**
+     * Runs BLAST searches for {@code queryseqs} against the formatted database containing {@code dbseqs}.
+     */
+    public MinimalHsp[] gethits(AminoAcidSequence[] dbseqs, AminoAcidSequence[] queryseqs) {
+        int dbseqnum = dbseqs.length;
         int allseqnum = queryseqs.length;
+        queryvec.clear();
         //first set up the queryvec with the sequences to search for
         for (int i = queryseqs.length; --i >= 0;) {
             queryvec.add(queryseqs[i]);
@@ -88,14 +104,19 @@ public class BlastVersion2 {
                 }
             }//end for i
         }//end if readblast
+        String runPrefix = BlastTempFiles.newRunPrefix();
         String dbfilename = "___placeholder___";
+        int workerCount = 1;
+        if (!readblast) {
+            BlastTempFiles.deleteQuietly(new File(saveblastname));
+        }
         if (queryvec.size() == 0) {
             System.out.println("All sequences accounted for, skipping blast search");
         } else {
             //first see whether I need to update the blastpath to include other things
             if (addblastvbparam == true) {//default: true!
                 //i.e. if I want to check to see whether the -v or -b parameters were set in blastpath
-                if (allseqnum > 250) {
+                if (dbseqnum > 250) {
                     //this is only of relevance if I have more than 250 sequences (default for blast returns)
                     if (isblastplus) {
                         //if I am using the new blastplus
@@ -103,7 +124,7 @@ public class BlastVersion2 {
                             //if this IS set, then don't do anything
                         } else {
                             //set these to allow at least one hit (on average) per sequence
-                            this.blastpath += " -num_descriptions " + allseqnum + " -num_alignments " + allseqnum;
+                            this.blastpath += " -num_descriptions " + dbseqnum + " -num_alignments " + dbseqnum;
                         }
                     } else {
                         //if I am using legacy blast
@@ -111,18 +132,18 @@ public class BlastVersion2 {
                             //if this IS set, then don't do anything
                         } else {
                             //set these to allow at least one hit (on average) per sequence
-                            this.blastpath += " -b " + allseqnum + " -v " + allseqnum;
+                            this.blastpath += " -b " + dbseqnum + " -v " + dbseqnum;
                         }
                     }
                 }
             }
             //now write the sequences to a database for BLASTING
-            dbfilename = new File(String.valueOf(System.currentTimeMillis() + ".dbfile")).getAbsolutePath();
+            dbfilename = new File(runPrefix + ".dbfile").getAbsolutePath();
             try {
                 PrintWriter dbwrite = new PrintWriter(new BufferedWriter(new FileWriter(dbfilename)));
-                for (int i = allseqnum; --i >= 0;) {
-                    dbwrite.println(">" + queryseqs[i].name);
-                    dbwrite.println(queryseqs[i].seq.replaceAll("-", ""));
+                for (int i = dbseqnum; --i >= 0;) {
+                    dbwrite.println(">" + dbseqs[i].name);
+                    dbwrite.println(dbseqs[i].seq.replaceAll("-", ""));
                 }//end for i
                 dbwrite.close();
             } catch (IOException ioe) {
@@ -132,15 +153,20 @@ public class BlastVersion2 {
                 return null;
             }
             //now format the database for BLAST
-            String formatcommand = "";
-            if (isblastplus) {
-                formatcommand = formatdbpath + " -in " + dbfilename;
+            List<String> formatCmd = new ArrayList<String>();
+            if (cmd != null && cmd.trim().length() > 0) {
+                Collections.addAll(formatCmd, cmd.trim().split("\\s+"));
+            }
+            if (formatdbpath != null && formatdbpath.trim().length() > 0) {
+                Collections.addAll(formatCmd, formatdbpath.trim().split("\\s+"));
+            }
+            if (BlastTempFiles.isMakeBlastDbCommand(formatdbpath)) {
+                formatCmd.add("-in");
             } else {
-                formatcommand = formatdbpath + " -i " + dbfilename;//for the older blast version
+                formatCmd.add("-i");
             }
-            if (cmd.length() > 0) {
-                formatcommand = cmd + " " + formatcommand;
-            }
+            formatCmd.add(dbfilename);
+            String formatcommand = String.join(" ", formatCmd);
             if (verbose > 1) {
                 System.out.println("doing " + formatcommand);
             }
@@ -150,7 +176,7 @@ public class BlastVersion2 {
             ThreadedStreamReader inread;
             Runtime rt = Runtime.getRuntime();
             try {
-                Process p = rt.exec(formatcommand);
+                Process p = rt.exec(formatCmd.toArray(new String[0]));
                 errread = new ThreadedStreamReader(new BufferedReader(new InputStreamReader(p.getErrorStream())), errout);
                 inread = new ThreadedStreamReader(new BufferedReader(new InputStreamReader(p.getInputStream())), inout);
                 try {// wait for formatdb to finish
@@ -160,6 +186,10 @@ public class BlastVersion2 {
                         System.out.println("waiting for " + formatcommand);
                     }
                     p.waitFor();
+                    if (p.exitValue() != 0) {
+                        System.err.println("ERROR formatdb/makeblastdb exited with " + p.exitValue() + ": " + formatcommand);
+                        errbuff.append("ERROR formatting database with " + formatcommand + "\n");
+                    }
                 } catch (InterruptedException e) {
                     System.err.println("ERROR Interrupted formatdb");
                 }
@@ -172,45 +202,73 @@ public class BlastVersion2 {
             if (verbose > 1) {
                 System.out.println("done formatting blast database with :" + formatcommand);
             }
+            int remainingQueries = queryvec.size();
+            int effectiveBlockSize = (blastblocksize <= 0) ? Math.max(1, remainingQueries) : blastblocksize;
+            int numBlocks = Math.max(1, (remainingQueries + effectiveBlockSize - 1) / effectiveBlockSize);
+            int blastThreadsPerProcess;
+            if (isblastplus) {
+                boolean hasCustomThreads = blastpath != null && blastpath.contains("-num_threads");
+                if (hasCustomThreads) {
+                    workerCount = 1;
+                    blastThreadsPerProcess = 1;
+                } else {
+                    // Use BLAST+ native multi-threading (-num_threads + -mt_mode) in a single worker to avoid oversubscription
+                    workerCount = 1;
+                    blastThreadsPerProcess = cpu;
+                }
+            } else {
+                workerCount = Math.min(cpu, numBlocks);
+                blastThreadsPerProcess = Math.max(1, cpu / workerCount);
+            }
             //now define the temporary file to which to write the results
             try {
                 outwrite = new PrintWriter(new BufferedWriter(new FileWriter(saveblastname, true)));//append to file
+                //now start the blast threads for blasting and get the results
+                blastthread[] mythreads = new blastthread[workerCount];
+                for (int i = 0; i < workerCount; i++) {
+                    mythreads[i] = new blastthread(i, effectiveBlockSize, dbfilename, runPrefix, blastThreadsPerProcess);
+                }//end for i
+                //now that they are initialized, start them and check their status
+                boolean alldone = false;
+                while (alldone == false) {
+                    alldone = true;
+                    synchronized (syncdone) {
+                        synchronized (queryvec) {
+                            for (int i = workerCount; --i >= 0;) {
+                                if (mythreads[i].done == false) {
+                                    alldone = false;
+                                } else if (queryvec.size() > 0) {
+                                    mythreads[i] = new blastthread(i, effectiveBlockSize, dbfilename, runPrefix,
+                                            blastThreadsPerProcess);
+                                    mythreads[i].start();
+                                }
+                            }//end for
+                            if (queryvec.size() > 0) {
+                                alldone = false;
+                            }
+                        }//end sync queryvec
+                        if (alldone == false) {
+                            try {
+                                syncdone.wait();
+                            } catch (InterruptedException ie) {
+                                System.err.println("ERROR on wait in searchblastv2 main get method");
+                            }
+                        }
+                    }//end sync syncdone
+                }//end while alldone==false
             } catch (IOException ioe) {
                 System.err.println("IOEROR trying to open " + saveblastname + " for writing (appending)");
+            } finally {
+                if (outwrite != null) {
+                    outwrite.close();
+                    outwrite = null;
+                }
+                for (int i = 0; i < workerCount; i++) {
+                    BlastTempFiles.deleteQuietly(new File(runPrefix + "_t" + i + ".query"));
+                    BlastTempFiles.deleteQuietly(new File(runPrefix + "_t" + i + ".outfile"));
+                }
+                BlastTempFiles.deleteDatabaseFiles(dbfilename);
             }
-            //now start the blast threads for blasting and get the results
-            blastthread[] mythreads = new blastthread[cpu];
-            for (int i = 0; i < cpu; i++) {
-                mythreads[i] = new blastthread(i, blastblocksize, dbfilename);
-            }//end for i
-            //now that they are initialized, start them and check their status
-            boolean alldone = false;
-            while (alldone == false) {
-                alldone = true;
-                synchronized (syncdone) {
-                    synchronized (queryvec) {
-                        for (int i = cpu; --i >= 0;) {
-                            if (mythreads[i].done == false) {
-                                alldone = false;
-                            } else if (queryvec.size() > 0) {
-                                mythreads[i] = new blastthread(i, blastblocksize, dbfilename);
-                                mythreads[i].start();
-                            }
-                        }//end for
-                        if (queryvec.size() > 0) {
-                            alldone = false;
-                        }
-                    }//end sync queryvec
-                    if (alldone == false) {
-                        try {
-                            syncdone.wait();
-                        } catch (InterruptedException ie) {
-                            System.err.println("ERROR on wait in searchblastv2 main get method");
-                        }
-                    }
-                }//end sync syncdone
-            }//end while alldone==false
-            outwrite.close();
         }//end else queryvec.size==0
         //now I have written all results to the temporary file.
         //next, read them back from the file and send them to CLANS
@@ -218,7 +276,7 @@ public class BlastVersion2 {
         HashMap<MinimalHsp, MinimalHsp> allhash = new HashMap<MinimalHsp, MinimalHsp>();
         try {
             BufferedReader fileread = new BufferedReader(new FileReader(saveblastname));
-            String inline = "", idline = "", valline = "";
+            String inline = "";
             HashMap<MinimalHsp, MinimalHsp> roundhash = new HashMap<MinimalHsp, MinimalHsp>();
             //read until I hit the "#done for sequence" lines and then pass the current elements to the final hash containing the data
             boolean passrounds = false;
@@ -227,6 +285,12 @@ public class BlastVersion2 {
             try {
                 while ((inline = fileread.readLine()) != null) {
                     if (inline.startsWith("hsp: ")) {
+                        String idline = inline.substring(5);
+                        String valRaw = fileread.readLine();
+                        if (valRaw == null) {
+                            break;
+                        }
+                        String valline = valRaw.substring(valRaw.indexOf(":") + 1);
                         String[] tmparr = idline.split(";");
                         if (tmparr.length >= 2) {
                             int query = Integer.parseInt(tmparr[0]);
@@ -241,9 +305,6 @@ public class BlastVersion2 {
                         } else {
                             System.out.println("WARNING: hsp found with less than two elements on '" + idline + "'");
                         }
-                        idline = inline.substring(5);
-                        inline = fileread.readLine();
-                        valline = inline.substring(inline.indexOf(":") + 1);
                     } else if (inline.startsWith("SECTION:")) {
                         if (passrounds == true) {
                             System.out.print(".");
@@ -299,87 +360,102 @@ public class BlastVersion2 {
             System.err.println("IOERROR reading from '" + saveblastname + "'");
             return null;
         }
-        //now clean up the temporary files I used
-        try {
-            //delete the blast database and the files that formatdb created and the blast query files
-            //files to check are: blastdbname; blastdbname.psd; blastdbname.phr; blastdbname.pin; blastdbname.pnd
-            //blastdbname.pni; blastdbname.psi; blastdbname.psq
-            File rmfile;
-            for (int i = 0; i < cpu; i++) {
-                rmfile = new File("tmp" + i + ".query");
-                if (rmfile.exists()) {
-                    rmfile.delete();
-                }
-                rmfile = new File("tmp" + i + ".chkpnt");
-                if (rmfile.exists()) {
-                    rmfile.delete();
-                }
-            }// end for i<cpu
-            rmfile = new File(dbfilename);
-            if (rmfile.exists()) {
-                rmfile.delete();
-            }
-            rmfile = new File(dbfilename + ".psd");
-            if (rmfile.exists()) {
-                rmfile.delete();
-            }
-            rmfile = new File(dbfilename + ".phr");
-            if (rmfile.exists()) {
-                rmfile.delete();
-            }
-            rmfile = new File(dbfilename + ".pin");
-            if (rmfile.exists()) {
-                rmfile.delete();
-            }
-            rmfile = new File(dbfilename + ".pnd");
-            if (rmfile.exists()) {
-                rmfile.delete();
-            }
-            rmfile = new File(dbfilename + ".pni");
-            if (rmfile.exists()) {
-                rmfile.delete();
-            }
-            rmfile = new File(dbfilename + ".psi");
-            if (rmfile.exists()) {
-                rmfile.delete();
-            }
-            rmfile = new File(dbfilename + ".psq");
-            if (rmfile.exists()) {
-                rmfile.delete();
-            }
-            rmfile = new File("formatdb.log");
-            if (rmfile.exists()) {
-                rmfile.delete();
-            }
-            //don't delete the tmpblasthsp file by default, as the program micht also crash before the first saving of the data!!!
-            //rmfile=new File("tmpblasthsp.txt");
-            //if(rmfile.exists()){
-            //    rmfile.delete();
-            //}
-        } catch (RuntimeException e) {
-            System.err.println("unable to delete all temporary files for CLANS");
-            e.printStackTrace();
-        }
-        //now see what values i read
-
         return allhash.values().toArray(new MinimalHsp[0]);
     }//end get
+
+    /**
+     * Merges existing HSPs with newly discovered HSPs (and optional one-way mirrors when exhaustive == 0),
+     * avoiding duplicates on {@code (query, hit)} pairs.
+     */
+    public static MinimalHsp[] mergeAddedSequenceHits(MinimalHsp[] oldHits, MinimalHsp[] newPassHits,
+            int readelements, boolean mirrorOneWay) {
+        LinkedHashMap<MinimalHsp, MinimalHsp> merged = new LinkedHashMap<MinimalHsp, MinimalHsp>();
+        if (oldHits != null) {
+            for (MinimalHsp h : oldHits) {
+                merged.put(h, h);
+            }
+        }
+        if (newPassHits != null) {
+            for (MinimalHsp h : newPassHits) {
+                if (h.query >= readelements || h.hit >= readelements) {
+                    merged.putIfAbsent(h, h);
+                    if (mirrorOneWay && h.query >= readelements && h.hit < readelements) {
+                        MinimalHsp mirrored = new MinimalHsp(h.hit, h.query, h.val);
+                        merged.putIfAbsent(mirrored, mirrored);
+                    }
+                }
+            }
+        }
+        return merged.values().toArray(new MinimalHsp[0]);
+    }
+
+    /**
+     * Multi-thread safe sequence addition pipeline supporting exhaustive=0 (one-way + mirror),
+     * exhaustive=1 (forward + backvalidation), and exhaustive=2 (full all-vs-all recompute).
+     */
+    public MinimalHsp[] gethitsForAddedSequences(AminoAcidSequence[] oldaln, MinimalHsp[] oldblasthits,
+            AminoAcidSequence[] newaln, int exhaustive) {
+        int readelements = oldaln.length;
+        int newelements = newaln.length;
+        AminoAcidSequence[] allaln = new AminoAcidSequence[readelements + newelements];
+        System.arraycopy(oldaln, 0, allaln, 0, readelements);
+        System.arraycopy(newaln, 0, allaln, readelements, newelements);
+
+        if (exhaustive == 2) {
+            return gethits(allaln);
+        }
+
+        MinimalHsp[] newHits = gethits(allaln, newaln);
+        if (newHits == null) {
+            return oldblasthits != null ? oldblasthits : new MinimalHsp[0];
+        }
+
+        if (exhaustive == 1) {
+            boolean[] needsBackval = new boolean[readelements];
+            ArrayList<AminoAcidSequence> backvalList = new ArrayList<AminoAcidSequence>();
+            for (MinimalHsp h : newHits) {
+                if (h.query >= readelements && h.hit < readelements && !needsBackval[h.hit]) {
+                    needsBackval[h.hit] = true;
+                    backvalList.add(oldaln[h.hit]);
+                }
+            }
+            if (!backvalList.isEmpty()) {
+                if (verbose > 0) {
+                    System.out.println("Backvalidation required for " + backvalList.size() + " sequences");
+                }
+                BlastVersion2 backvalBlast = new BlastVersion2(errbuff, addblastvbparam, isblastplus, cpu,
+                        blastblocksize, cmd, blastpath, formatdbpath, eval, pval, coverage, scval, ident, verbose,
+                        saveblastname, true, nameshash, mtMode);
+                MinimalHsp[] combinedNew = backvalBlast.gethits(allaln,
+                        backvalList.toArray(new AminoAcidSequence[0]));
+                if (combinedNew != null) {
+                    newHits = combinedNew;
+                }
+            }
+        }
+
+        return mergeAddedSequenceHits(oldblasthits, newHits, readelements, exhaustive == 0);
+    }
 
     //--------------------------------------------------------------------------
     //--------------------------------------------------------------------------
     //I need a thread that does the blast searches
     class blastthread extends java.lang.Thread {
 
-        public blastthread(int threadnum, int blastblocksize, String dbfilename) {
+        public blastthread(int threadnum, int blastblocksize, String dbfilename, String runPrefix, int blastThreads) {
             this.threadnum = threadnum;
             this.blastblock = blastblocksize;
             this.dbfilename = dbfilename;
+            this.runPrefix = runPrefix;
+            this.blastThreads = Math.max(1, blastThreads);
             rt = Runtime.getRuntime();
         }// end blastthread
         Runtime rt;
         int threadnum;
         int blastblock = -1;
         String dbfilename;
+        String runPrefix;
+        int blastThreads;
         boolean done = true;
         boolean stopthread = false;
         StringBuffer errbuff = new StringBuffer();
@@ -416,15 +492,14 @@ public class BlastVersion2 {
             boolean allgood = true;
             stopthread = false;
             //String blastcommand="";
-            String tmpfilestring = "tmp" + threadnum + ".query";
-            //String tmpcheckfile = "tmp" + threadnum + ".chkpnt";
-            String tmpoutfile = "tmp" + threadnum + ".outfile";
+            String tmpfilestring = runPrefix + "_t" + threadnum + ".query";
+            String tmpoutfile = runPrefix + "_t" + threadnum + ".outfile";
             //String dbstring;
             String[] cmdarr;
             //convert the String commands to a array of Strings (resolves some runtime.exec problems)
             Vector<String> tmpvec = new Vector<String>();
             if (isblastplus) {
-                cmdarr = blastpath.split("\\s+");
+                cmdarr = blastpath.trim().split("\\s+");
                 tmpvec.addElement("-outfmt");
                 tmpvec.addElement("5");//xml output
                 //tmpvec.addElement("-show_gis");//don't need that one
@@ -436,14 +511,28 @@ public class BlastVersion2 {
                 tmpvec.addElement(new File(tmpoutfile).getAbsolutePath());
                 tmpvec.addElement("-db");
                 tmpvec.addElement(dbfilename);
+                if (!blastpath.contains("-num_threads")) {
+                    tmpvec.addElement("-num_threads");
+                    tmpvec.addElement(String.valueOf(blastThreads));
+                }
+                if (!blastpath.contains("-mt_mode") && mtMode >= 0 && mtMode <= 2) {
+                    // -mt_mode applies cleanly alongside -num_threads on blastp (not psiblast)
+                    if (!blastpath.toLowerCase().contains("psiblast")) {
+                        tmpvec.addElement("-mt_mode");
+                        tmpvec.addElement(String.valueOf(mtMode));
+                    }
+                }
                 for (int i = cmdarr.length; --i >= 0;) {
                     tmpvec.add(0, cmdarr[i]);
                 }
-                if (cmd.length() > 0) {
-                    tmpvec.add(0, cmd);
+                if (cmd != null && cmd.trim().length() > 0) {
+                    String[] preCmd = cmd.trim().split("\\s+");
+                    for (int i = preCmd.length; --i >= 0;) {
+                        tmpvec.add(0, preCmd[i]);
+                    }
                 }
             } else {
-                cmdarr = blastpath.split("\\s+");
+                cmdarr = blastpath.trim().split("\\s+");
                 //tmpvec.addElement("-I");//don't need to show gi's as I have none!
                 //tmpvec.addElement("T");
                 tmpvec.addElement("-m");
@@ -456,12 +545,18 @@ public class BlastVersion2 {
                 tmpvec.addElement(new File(tmpoutfile).getAbsolutePath());
                 tmpvec.addElement("-d");
                 tmpvec.addElement(dbfilename);
+                if (blastThreads > 1 && !blastpath.contains("-a ")) {
+                    tmpvec.addElement("-a");
+                    tmpvec.addElement(String.valueOf(blastThreads));
+                }
                 for (int i = cmdarr.length; i > 0; i--) {
                     tmpvec.add(0, cmdarr[i - 1]);
                 }
-                if (cmd.length() > 0) {
-                    //blastcommand=cmd+" "+blastcommand;
-                    tmpvec.add(0, cmd);
+                if (cmd != null && cmd.trim().length() > 0) {
+                    String[] preCmd = cmd.trim().split("\\s+");
+                    for (int i = preCmd.length; --i >= 0;) {
+                        tmpvec.add(0, preCmd[i]);
+                    }
                 }
             }
             cmdarr = new String[tmpvec.size()];
