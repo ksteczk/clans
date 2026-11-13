@@ -229,40 +229,41 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 	 * 
 	 */
 	public void paintComponent(Graphics g) {
+		try {
+			// the overlay has to be done first as otherwise the dataLock might prevent it from showing
+			if (parent.messageOverlayActive) {
+				parent.messageOverlay.activate_overlay();
+			}
 
-		// the overlay has to be done first as otherwise the dataLock might prevent it from showing
-		if (parent.messageOverlayActive) {
-			parent.messageOverlay.activate_overlay();
-		}
+			g.setFont(myfont);
+			
+			g.setColor(innerAreaBackgroundColor);
+			g.fillRect(0, 0, getWidth(), getHeight());
+			
+			drawImage(g, true);
+			
+			if (parent.stereocheckboxmenuitem.isSelected()) {
+				// now rotate the graph by the stereoangle along the x-axis
+				parent.mousemove[0] += ((float) stereoangle / 360f) * getWidth() / 2;
+				
+				drawImage(g, false);
+				
+				// now rotate back to what it was before
+				parent.mousemove[0] -= ((float) stereoangle / 360f) * getWidth() / 2;
+			}
 
-		g.setFont(myfont);
-		
-		g.setColor(innerAreaBackgroundColor);
-		g.fillRect(0, 0, getWidth(), getHeight());
-		
-		drawImage(g, true);
-		
-		if (parent.stereocheckboxmenuitem.isSelected()) {
-			// now rotate the graph by the stereoangle along the x-axis
-			parent.mousemove[0] += ((float) stereoangle / 360f) * getWidth() / 2;
+			if (parent.showInfoOnDrawAreaCheckbox.isSelected()) {
+				drawInfoMessages(g);
+			}
 			
-			drawImage(g, false);
-			
-			// now rotate back to what it was before
-			parent.mousemove[0] -= ((float) stereoangle / 360f) * getWidth() / 2;
-		}
-		
-		parent.recalc = true;
-
-		if (parent.showInfoOnDrawAreaCheckbox.isSelected()) {
-			drawInfoMessages(g);
-		}
-		
-		if (parent.showorigcheckbox.isSelected()) {
-			g.setColor(Color.red);
-			g.drawString("X(0,0,0)", originpos[0], originpos[1]);
-			
-			drawCoordinateSystemn(g);
+			if (parent.showorigcheckbox.isSelected()) {
+				g.setColor(Color.red);
+				g.drawString("X(0,0,0)", originpos[0], originpos[1]);
+				
+				drawCoordinateSystemn(g);
+			}
+		} finally {
+			parent.recalc = true;
 		}
 	}
 	
@@ -471,6 +472,9 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 	 * Precomputes some aspects of the data for drawing.
 	 */
 	void prepareData() {
+		if (drawWidth <= 0 || drawHeight <= 0 || data.elements <= 0) {
+			return;
+		}
 		// use the data from posarr and the rotation angles xz and yz to
 		double xfac = 1;
 		double yfac = 1;
@@ -478,20 +482,25 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 		double yoffset;
 		float[][] tposarrtmp = data.posarrtmp;
 		float[][] posarr = data.posarr;
+		if (posarr == null || tposarrtmp == null || data.drawarrtmp == null) {
+			return;
+		}
 
 		// compute the new positions and save them to posarrtmp
 		for (int i = data.elements; --i >= 0;) {
+			float px = posarr[i][0];
+			float py = posarr[i][1];
+			float pz = posarr[i][2];
+			if (!Float.isFinite(px) || !Float.isFinite(py) || !Float.isFinite(pz)) {
+				px = 0f;
+				py = 0f;
+				pz = 0f;
+			}
 			// same as for boxdata
-			tposarrtmp[i][0] = (float) (data.myrotmtx[0][0] * posarr[i][0] + data.myrotmtx[0][1] * posarr[i][1] + data.myrotmtx[0][2]
-					* posarr[i][2]);
-			tposarrtmp[i][1] = (float) (data.myrotmtx[1][0] * posarr[i][0] + data.myrotmtx[1][1] * posarr[i][1] + data.myrotmtx[1][2]
-					* posarr[i][2]);
+			tposarrtmp[i][0] = (float) (data.myrotmtx[0][0] * px + data.myrotmtx[0][1] * py + data.myrotmtx[0][2] * pz);
+			tposarrtmp[i][1] = (float) (data.myrotmtx[1][0] * px + data.myrotmtx[1][1] * py + data.myrotmtx[1][2] * pz);
 			data.drawarrtmp[i][0] = (int) tposarrtmp[i][0];
 			data.drawarrtmp[i][1] = (int) tposarrtmp[i][1];
-			// I don't need to calculate the 3rd dimention
-			// tposarrtmp[i][2]=(float)(myrotmtx[2][0]*posarr[i][0]+myrotmtx[2][1]*posarr[i][1]+myrotmtx[2][2]*posarr[i][2]);
-			// now add perspective using posarrtmp[i][2]
-			// maxdiff is the maximum value for any coordinate in the system
 		}
 		
 		// we can use the same code for zoom-on-selected and normal display if we set considered_sequences to the range
@@ -505,6 +514,9 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 			for (int i = 0; i < considered_sequences.length; i++) {
 				considered_sequences[i] = i;
 			}
+		}
+		if (considered_sequences.length == 0) {
+			return;
 		}
 		
 		// determine the X and Y range we need to consider
@@ -525,20 +537,25 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 			}
 		}
 		
-		xfac = drawWidth / (maxX - minX);
-		yfac = drawHeight / (maxY - minY);
+		double dx = maxX - minX;
+		double dy = maxY - minY;
+		xfac = (dx > 0 && Double.isFinite(dx)) ? (drawWidth / dx) : 1.0;
+		yfac = (dy > 0 && Double.isFinite(dy)) ? (drawHeight / dy) : 1.0;
 		xoffset = (-minX);
 		yoffset = (-minY);
-		if (maxX - minX == 0) {
-			System.err.println("DrawArea undefinied as minimal and maximal x-axis value of data are identical");
-		}
 		
 		// even though we might be zoomed in on selected, unselected sequences must be shown, too
 		for (int i = 0; i < data.elements; i++) {
-			tposarrtmp[i][0] = (float) (((tposarrtmp[i][0] + xoffset) * xfac));
-			tposarrtmp[i][1] = (float) (((tposarrtmp[i][1] + yoffset) * yfac));
-			data.drawarrtmp[i][0] = (int) tposarrtmp[i][0];
-			data.drawarrtmp[i][1] = (int) tposarrtmp[i][1];
+			double sx = (tposarrtmp[i][0] + xoffset) * xfac;
+			double sy = (tposarrtmp[i][1] + yoffset) * yfac;
+			if (!Double.isFinite(sx)) sx = 0.0;
+			if (!Double.isFinite(sy)) sy = 0.0;
+			sx = Math.max(-1_000_000.0, Math.min(1_000_000.0, sx));
+			sy = Math.max(-1_000_000.0, Math.min(1_000_000.0, sy));
+			tposarrtmp[i][0] = (float) sx;
+			tposarrtmp[i][1] = (float) sy;
+			data.drawarrtmp[i][0] = (int) sx;
+			data.drawarrtmp[i][1] = (int) sy;
 			// our projection ignores the 3rd dimension
 		}
 		originpos[0] = (int) ((xoffset * xfac));
@@ -682,7 +699,7 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 		HashMap<MinimalAttractionValue, MinimalAttractionValue> frustration =
 		    getfrustration(data.attractionValues, data.posarr);
 
-		if (data.draworder.size() < 1) {
+		if (data.draworder == null || data.draworder.size() < 1) {
 			// draw the lines in the same order as before
 			data.draworder = getLineDrawOrder(data.attractionValues, colornum);
 		}

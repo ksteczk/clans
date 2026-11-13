@@ -126,4 +126,113 @@ public class CliAndBlastUnitTest {
         assertTrue(about.contains("BLAST+"));
         assertTrue(about.contains("Fruchterman-Reingold"));
     }
+
+    @Test
+    public void remoteX11DetectionMatchesSshAndForwardedDisplays() {
+        assertTrue(Main.isRemoteX11Session("Linux", "10.0.0.1 1234 10.0.0.2 22", null, "localhost:10.0"));
+        assertTrue(Main.isRemoteX11Session("Linux", null, null, "127.0.0.1:10.0"));
+        assertFalse(Main.isRemoteX11Session("Linux", null, null, ":0"));
+        assertFalse(Main.isRemoteX11Session("Linux", "10.0.0.1 1234 10.0.0.2 22", null, null));
+        assertFalse(Main.isRemoteX11Session("Windows 11", "10.0.0.1 1234 10.0.0.2 22", null, "localhost:10.0"));
+    }
+
+    @Test
+    public void iterationsThreadWithCoalescedEdtUpdatesCompletes6500RoundsSafely() throws Exception {
+        System.setProperty("java.awt.headless", "true");
+        clans.gui.ModernUiTheme.installOnce();
+
+        clans.model.ClusterData data = new clans.model.ClusterData(
+                new MinimalHsp[0],
+                new clans.model.proteins.AminoAcidSequence[0],
+                new String[0],
+                new java.util.HashMap<>(),
+                10.0, 0.1, -1f, 0, 2, false, "", "blastp ", true, "makeblastdb -dbtype prot",
+                new String[0], new StringBuffer(), "tests/data/0_tiny.clans");
+        data.nographics = false;
+        data.load_clans_file("tests/data/0_tiny.clans");
+        data.setRoundsLimit(6500);
+
+        javax.swing.JTextField roundField = new javax.swing.JTextField("Round: 0");
+        roundField.setSize(120, 28);
+        java.awt.image.BufferedImage canvas = new java.awt.image.BufferedImage(400, 300,
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+
+        java.util.concurrent.atomic.AtomicInteger edtErrors = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger paintedFrames = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger latestRound = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicBoolean flushScheduled = new java.util.concurrent.atomic.AtomicBoolean();
+        final Object doneLock = new Object();
+        final boolean[] finished = { false };
+        final long[] lastFrameNs = { 0L };
+
+        clans.algorithms.fruchtermanreingold.IterationHost host = new clans.algorithms.fruchtermanreingold.IterationHost() {
+            private final Object selLock = new Object();
+
+            @Override public void onIterationStarted() {}
+            @Override public void onRoundsProgress() {}
+            @Override public void onRoundsLimitReached(String completionMessage) {}
+            @Override public void waitUntilReadyForNextRound() {}
+            @Override public void syncChangedOptionsIfNeeded() {}
+            @Override public Object getSelectedSequencesLock() { return selLock; }
+            @Override public boolean shouldOptimizeOnlySelectedSequences() { return false; }
+            @Override public int getDetailLevel() { return 0; }
+
+            @Override
+            public void onRoundCompleted(int round, double currcool, float tmpcool, boolean nographics) {
+                long now = System.nanoTime();
+                if (now - lastFrameNs[0] >= 33_000_000L) {
+                    lastFrameNs[0] = now;
+                    latestRound.set(round);
+                    if (flushScheduled.compareAndSet(false, true)) {
+                        javax.swing.SwingUtilities.invokeLater(() -> {
+                            try {
+                                assertTrue(javax.swing.SwingUtilities.isEventDispatchThread());
+                                roundField.setText("Round: " + latestRound.get());
+                                java.awt.Graphics2D g = canvas.createGraphics();
+                                roundField.paint(g);
+                                for (int i = 0; i < data.elements; i++) {
+                                    int x = (int) (Math.abs(data.positions[i][0]) % 380);
+                                    int y = (int) (Math.abs(data.positions[i][1]) % 280);
+                                    g.fillOval(x, y, 2, 2);
+                                }
+                                g.dispose();
+                                paintedFrames.incrementAndGet();
+                            } catch (Throwable t) {
+                                edtErrors.incrementAndGet();
+                            } finally {
+                                flushScheduled.set(false);
+                            }
+                        });
+                    }
+                }
+            }
+
+            @Override public void onAbsoluteZeroReached() {}
+
+            @Override
+            public void onComputationFinished() {
+                synchronized (doneLock) {
+                    finished[0] = true;
+                    doneLock.notifyAll();
+                }
+            }
+        };
+
+        clans.algorithms.fruchtermanreingold.IterationsComputerThread worker =
+                new clans.algorithms.fruchtermanreingold.IterationsComputerThread(host, data);
+        worker.start();
+        synchronized (doneLock) {
+            long deadline = System.currentTimeMillis() + 30_000L;
+            while (!finished[0] && System.currentTimeMillis() < deadline) {
+                doneLock.wait(500L);
+            }
+        }
+        worker.join(5_000L);
+        javax.swing.SwingUtilities.invokeAndWait(() -> {});
+
+        assertTrue(finished[0], "6500 rounds should finish cleanly");
+        assertEquals(6500, data.roundsCompleted);
+        assertEquals(0, edtErrors.get(), "No EDT/Swing/render exceptions allowed");
+        assertTrue(paintedFrames.get() < 6500, "Frame pacing should coalesce redundant repaints");
+    }
 }

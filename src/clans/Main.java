@@ -23,6 +23,7 @@ import clans.model.SequenceGroup;
 public class Main {
 
 	public static void main(String[] args) {
+		configureRemoteX11Defaults();
 
 		if (args.length == 0) {
 			docalc = false;
@@ -67,6 +68,44 @@ public class Main {
 			System.err.println("Error in start_computations().");
 		}
 		return;
+	}
+
+	/**
+	 * Detects SSH/remote X11 sessions on Unix/Linux (e.g. X11 forwarding to VcXsrv on Windows).
+	 */
+	public static boolean isRemoteX11Session() {
+		return isRemoteX11Session(
+				System.getProperty("os.name", ""),
+				System.getenv("SSH_CONNECTION"),
+				System.getenv("SSH_CLIENT"),
+				System.getenv("DISPLAY"));
+	}
+
+	static boolean isRemoteX11Session(String osName, String sshConn, String sshClient, String display) {
+		String os = (osName == null ? "" : osName).toLowerCase(Locale.ROOT);
+		if (os.contains("win") || os.contains("mac")) {
+			return false;
+		}
+		if ((sshConn != null && !sshConn.isEmpty()) || (sshClient != null && !sshClient.isEmpty())) {
+			return display != null && !display.isEmpty();
+		}
+		return display != null && !display.isEmpty() && !display.startsWith(":");
+	}
+
+	/**
+	 * Configures safe Java2D defaults before AWT/Swing initialization on remote X11 sessions
+	 * so forwarded X servers (such as VcXsrv) are not overwhelmed by XRender/Pixmap traffic.
+	 */
+	static void configureRemoteX11Defaults() {
+		if (!isRemoteX11Session()) {
+			return;
+		}
+		if (System.getProperty("sun.java2d.xrender") == null) {
+			System.setProperty("sun.java2d.xrender", "false");
+		}
+		if (System.getProperty("sun.java2d.pmoffscreen") == null) {
+			System.setProperty("sun.java2d.pmoffscreen", "false");
+		}
 	}
 
 	static StringBuffer errbuff = new StringBuffer();

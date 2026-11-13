@@ -4,6 +4,8 @@ import java.text.ParseException;
 import java.util.*;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.swing.*;
 import javax.swing.Timer;
@@ -159,39 +161,76 @@ public class ProgramWindow extends javax.swing.JFrame {
 				reporterWaitForIteratorThreadStartLock, computationLock, "computationHasStopped", "ReporterThread");
 	}
 
+	private void runOnEdt(Runnable action) {
+		if (SwingUtilities.isEventDispatchThread()) {
+			action.run();
+		} else {
+			SwingUtilities.invokeLater(action);
+		}
+	}
+
+	private void scheduleCoalescedUiFlush(int round, Float tmpcoolOrNull, boolean requestDrawAreaRepaint) {
+		latestRoundForUi.set(round);
+		if (tmpcoolOrNull != null) {
+			latestCoolTextForUi = String.valueOf(tmpcoolOrNull);
+		}
+		if (requestDrawAreaRepaint) {
+			pendingDrawAreaRepaint.set(true);
+		}
+		if (!uiFlushScheduled.compareAndSet(false, true)) {
+			return;
+		}
+		SwingUtilities.invokeLater(() -> {
+			try {
+				roundsCompletedTextfield.setText("Round: " + latestRoundForUi.get());
+				String coolText = latestCoolTextForUi;
+				if (coolText != null && options_window != null) {
+					options_window.currcoolfield.setText(coolText);
+				}
+				if (data != null && data.hasRoundsLimit()) {
+					updateStartStopResumeButtonLabel();
+				}
+				if (pendingDrawAreaRepaint.getAndSet(false)) {
+					draw_area.repaint();
+				}
+			} finally {
+				uiFlushScheduled.set(false);
+			}
+		});
+	}
+
 	private IterationHost createIterationHost() {
 		return new IterationHost() {
 			@Override
 			public void onIterationStarted() {
-				informAboutCompletedIteration();
+				long now = System.nanoTime();
+				if (now - lastUiLabelNanos >= UI_LABEL_INTERVAL_NANOS) {
+					lastUiLabelNanos = now;
+					scheduleCoalescedUiFlush(data.rounds, null, false);
+				}
 			}
 
 			@Override
 			public void onRoundsProgress() {
-				updateStartStopResumeButtonLabel();
+				// Coalesced inside onIterationStarted / onRoundCompleted to prevent EDT flooding.
 			}
 
 			@Override
 			public void onRoundsLimitReached(String completionMessage) {
-				if (messageOverlayActive) {
-					messageOverlay.setCustomMessage(completionMessage, null,
-							messageOverlay.getColorSuccess(), messageOverlay.getDurationInfo(), true, false);
-				} else {
-					System.out.println(completionMessage);
-				}
+				runOnEdt(() -> {
+					if (messageOverlayActive) {
+						messageOverlay.setCustomMessage(completionMessage, null,
+								messageOverlay.getColorSuccess(), messageOverlay.getDurationInfo(), true, false);
+					} else {
+						System.out.println(completionMessage);
+					}
+				});
 			}
 
 			@Override
 			public void waitUntilReadyForNextRound() {
-				if (draw_area.isFocusOwner()) {
-					try {
-						while (recalc == false) {
-							Thread.sleep(100);
-						}
-					} catch (InterruptedException ie) {
-						System.err.println("Interrupted sleep in computethread");
-					}
-				}
+				// Frame rate and X11 backpressure are handled non-blockingly via recalc and
+				// MIN_FRAME_INTERVAL_NANOS in onRoundCompleted so compute threads stay unblocked.
 			}
 
 			@Override
@@ -216,23 +255,39 @@ public class ProgramWindow extends javax.swing.JFrame {
 
 			@Override
 			public void onRoundCompleted(int round, double currcool, float tmpcool, boolean nographics) {
-				if (options_window != null) {
-					options_window.currcoolfield.setText(String.valueOf(tmpcool));
+				long now = System.nanoTime();
+				boolean wantRepaint = !nographics && (round % Math.max(1, skiprounds) == 0);
+				boolean canRepaintNow = false;
+				if (wantRepaint && draw_area.isShowing()) {
+					boolean previousFinished = recalc || (now - lastFrameRequestNanos >= RECALC_STALE_TIMEOUT_NANOS);
+					if (previousFinished && (now - lastFrameRequestNanos >= minFrameIntervalNanos)) {
+						recalc = false;
+						lastFrameRequestNanos = now;
+						canRepaintNow = true;
+					}
 				}
-				if (round % skiprounds == 0 && !nographics) {
-					recalc = false;
-					repaint();
+				if (canRepaintNow || (now - lastUiLabelNanos >= UI_LABEL_INTERVAL_NANOS)) {
+					lastUiLabelNanos = now;
+					scheduleCoalescedUiFlush(round, options_window != null ? tmpcool : null, canRepaintNow);
 				}
 			}
 
 			@Override
 			public void onAbsoluteZeroReached() {
-				modifyButtonStartStopResume("DONE (absolute zero)", true);
+				runOnEdt(() -> modifyButtonStartStopResume("DONE (absolute zero)", true));
 			}
 
 			@Override
 			public void onComputationFinished() {
-				repaint();
+				pendingDrawAreaRepaint.set(true);
+				runOnEdt(() -> {
+					updateRoundsCompletedTextfield();
+					if (options_window != null && data != null) {
+						float tmpcool = (((float) ((int) (data.currcool * 100000))) / 100000);
+						options_window.currcoolfield.setText(String.valueOf(tmpcool));
+					}
+					draw_area.repaint();
+				});
 				synchronized (computationLock) {
 					computationLock.notify();
 				}
@@ -3413,7 +3468,16 @@ public class ProgramWindow extends javax.swing.JFrame {
 
 	boolean mouse_is_pressed = false;
 	boolean moveseqs = false;// flag to set if I want to draw sequences in 3d-space
-	public boolean recalc = true;// synchronize drawing and calculating
+	public volatile boolean recalc = true;// synchronize drawing and calculating
+	private final long minFrameIntervalNanos = clans.Main.isRemoteX11Session() ? 80_000_000L : 33_000_000L;
+	private static final long UI_LABEL_INTERVAL_NANOS = 100_000_000L;
+	private static final long RECALC_STALE_TIMEOUT_NANOS = 1_000_000_000L;
+	private volatile long lastFrameRequestNanos = 0L;
+	private volatile long lastUiLabelNanos = 0L;
+	private final AtomicBoolean uiFlushScheduled = new AtomicBoolean(false);
+	private final AtomicBoolean pendingDrawAreaRepaint = new AtomicBoolean(false);
+	private final AtomicInteger latestRoundForUi = new AtomicInteger(0);
+	private volatile String latestCoolTextForUi = null;
 	public DrawArea draw_area;
 
 	/**
@@ -3734,7 +3798,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 	public void computationHasStopped() {
 		// WARNING: if this method is ever renamed, its name also has to be changed in initializeComputationThread 
 		if (reenableButtonAfterStoppingComputation) {
-			updateStartStopResumeButtonLabel();
+			runOnEdt(this::updateStartStopResumeButtonLabel);
 		}
 	}
 
