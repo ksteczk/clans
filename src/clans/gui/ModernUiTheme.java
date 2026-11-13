@@ -4,6 +4,8 @@ import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridLayout;
 import java.awt.Insets;
 
@@ -24,6 +26,7 @@ import javax.swing.border.Border;
 import mdlaf.MaterialLookAndFeel;
 import mdlaf.components.button.MaterialButtonUI;
 import mdlaf.themes.MaterialLiteTheme;
+import mdlaf.utils.MaterialDrawingUtils;
 
 /**
  * Shared modern Swing look-and-feel and styling helpers for CLANS windows.
@@ -31,6 +34,12 @@ import mdlaf.themes.MaterialLiteTheme;
  * Nimbus / system Look &amp; Feel if Material initialization is unavailable.
  */
 public final class ModernUiTheme {
+
+    public enum RunButtonState {
+        START,
+        STOP,
+        RESUME
+    }
 
     public static final Color BG_WINDOW = new Color(250, 250, 250);
     public static final Color BG_PANEL = new Color(245, 247, 250);
@@ -41,6 +50,15 @@ public final class ModernUiTheme {
     public static final Color TEXT_MUTED = new Color(96, 112, 128);
     public static final Color ACCENT_BLUE = new Color(25, 118, 210);
     public static final Color ACCENT_BLUE_HOVER = new Color(21, 101, 192);
+    public static final Color ACCENT_BLUE_PRESSED = new Color(13, 71, 161);
+    public static final Color ACCENT_RED = new Color(211, 47, 47);
+    public static final Color ACCENT_RED_HOVER = new Color(183, 28, 28);
+    public static final Color ACCENT_RED_PRESSED = new Color(142, 0, 0);
+    public static final Color ACCENT_GREEN = new Color(46, 125, 50);
+    public static final Color ACCENT_GREEN_HOVER = new Color(27, 94, 32);
+    public static final Color ACCENT_GREEN_PRESSED = new Color(0, 61, 0);
+    public static final Color DISABLED_BG = new Color(226, 232, 240);
+    public static final Color DISABLED_FG = new Color(100, 116, 139);
     public static final Color ACCENT_BLUE_SOFT = new Color(227, 242, 253);
     public static final Color ACCENT_DARK = new Color(38, 50, 56);
 
@@ -148,13 +166,127 @@ public final class ModernUiTheme {
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         button.setMargin(new Insets(5, 10, 5, 10));
         if (primary) {
-            button.setBackground(ACCENT_BLUE);
-            button.setForeground(Color.WHITE);
             button.setFont(button.getFont().deriveFont(Font.BOLD));
-            if (materialActive && button.getUI() instanceof MaterialButtonUI materialUi) {
-                materialUi.setColorMouseHoverNormalButton(ACCENT_BLUE_HOVER);
-                materialUi.setColorMouseHoverDefaultButton(ACCENT_BLUE_HOVER);
+            applySolidColors(button, ACCENT_BLUE, ACCENT_BLUE_HOVER, ACCENT_BLUE_PRESSED, Color.WHITE);
+        }
+    }
+
+    /**
+     * Applies distinct semantic state colors to the Start/Stop/Resume run button
+     * without letting Material's default hover timer revert the background to grey.
+     */
+    public static void styleRunStateButton(AbstractButton button, RunButtonState state) {
+        button.setFocusPainted(false);
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.setMargin(new Insets(5, 10, 5, 10));
+        Font currentFont = button.getFont();
+        if (currentFont != null && !currentFont.isBold()) {
+            button.setFont(currentFont.deriveFont(Font.BOLD));
+        }
+        switch (state) {
+            case STOP:
+                applySolidColors(button, ACCENT_RED, ACCENT_RED_HOVER, ACCENT_RED_PRESSED, Color.WHITE);
+                break;
+            case RESUME:
+                applySolidColors(button, ACCENT_GREEN, ACCENT_GREEN_HOVER, ACCENT_GREEN_PRESSED, Color.WHITE);
+                break;
+            case START:
+            default:
+                applySolidColors(button, ACCENT_BLUE, ACCENT_BLUE_HOVER, ACCENT_BLUE_PRESSED, Color.WHITE);
+                break;
+        }
+    }
+
+    private static void applySolidColors(
+            AbstractButton button,
+            Color baseBg,
+            Color hoverBg,
+            Color pressedBg,
+            Color fgColor) {
+        if (materialActive && button instanceof JButton) {
+            if (button.getUI() instanceof SolidStateButtonUI solidUi) {
+                solidUi.setColors(baseBg, hoverBg, pressedBg, fgColor);
+            } else {
+                button.setUI(new SolidStateButtonUI(baseBg, hoverBg, pressedBg, fgColor));
             }
+        }
+        button.setBackground(baseBg);
+        button.setForeground(fgColor);
+        button.repaint();
+    }
+
+    /**
+     * Custom {@link MaterialButtonUI} for semantic primary/action buttons.
+     * Disables {@code MaterialUITimer} (which caches initial grey theme colors and overwrites
+     * custom backgrounds on hover or enable toggles) and paints state colors deterministically.
+     */
+    private static final class SolidStateButtonUI extends MaterialButtonUI {
+        private Color baseBg;
+        private Color hoverBg;
+        private Color pressedBg;
+        private Color fgColor;
+
+        SolidStateButtonUI(Color baseBg, Color hoverBg, Color pressedBg, Color fgColor) {
+            setColors(baseBg, hoverBg, pressedBg, fgColor);
+        }
+
+        void setColors(Color baseBg, Color hoverBg, Color pressedBg, Color fgColor) {
+            this.baseBg = baseBg;
+            this.hoverBg = hoverBg;
+            this.pressedBg = pressedBg;
+            this.fgColor = fgColor;
+            this.background = baseBg;
+            this.defaultBackground = baseBg;
+            this.foreground = fgColor;
+            this.defaultForeground = fgColor;
+            this.disabledBackground = DISABLED_BG;
+            this.disabledForeground = DISABLED_FG;
+        }
+
+        @Override
+        public void installUI(JComponent c) {
+            this.mouseHoverEnabled = Boolean.FALSE;
+            super.installUI(c);
+            this.defaultButton = Boolean.FALSE;
+            this.borderEnabled = Boolean.FALSE;
+            this.background = baseBg;
+            this.defaultBackground = baseBg;
+            this.foreground = fgColor;
+            this.defaultForeground = fgColor;
+            this.disabledBackground = DISABLED_BG;
+            this.disabledForeground = DISABLED_FG;
+            if (c instanceof AbstractButton btn) {
+                btn.setRolloverEnabled(true);
+                btn.setOpaque(false);
+                btn.setContentAreaFilled(true);
+            }
+        }
+
+        @Override
+        protected void paintBackground(Graphics g, JComponent c) {
+            Graphics2D g2 = (Graphics2D) MaterialDrawingUtils.getAliasedGraphics(g).create();
+            try {
+                Color fill;
+                if (!c.isEnabled()) {
+                    fill = DISABLED_BG;
+                } else if (c instanceof AbstractButton btn && btn.getModel().isPressed()) {
+                    fill = pressedBg;
+                } else if (c instanceof AbstractButton btn && btn.getModel().isRollover()) {
+                    fill = hoverBg;
+                } else {
+                    fill = baseBg;
+                }
+                g2.setColor(fill);
+                int radius = Math.max(arch, 6);
+                g2.fillRoundRect(0, 0, c.getWidth(), c.getHeight(), radius, radius);
+            } finally {
+                g2.dispose();
+            }
+        }
+
+        @Override
+        protected void paintButtonPressed(Graphics g, AbstractButton b) {
+            // Press feedback color is painted cleanly in paintBackground
         }
     }
 

@@ -274,7 +274,10 @@ public class ProgramWindow extends javax.swing.JFrame {
 
 			@Override
 			public void onAbsoluteZeroReached() {
-				runOnEdt(() -> modifyButtonStartStopResume("DONE (absolute zero)", true));
+				runOnEdt(() -> {
+					modifyButtonStartStopResume("DONE (absolute zero)", true);
+					ModernUiTheme.styleRunStateButton(startStopResumeButton, ModernUiTheme.RunButtonState.RESUME);
+				});
 			}
 
 			@Override
@@ -534,7 +537,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 		// we manage the buttons here so it becomes easier to change their layout
 		ModernUiTheme.styleControlBar(drawbuttonpanel, jMenuBar1);
 		ModernUiTheme.styleToolbarButton(initializeButton, false);
-		ModernUiTheme.styleToolbarButton(startStopResumeButton, true);
+		updateStartStopResumeButtonLabel();
 		ModernUiTheme.styleTextField(roundsCompletedTextfield, true);
 		ModernUiTheme.styleToolbarButton(showSelectedButton, false);
 		ModernUiTheme.styleToolbarButton(selectionOrMovementModeButton, false);
@@ -3641,10 +3644,12 @@ public class ProgramWindow extends javax.swing.JFrame {
 		
 		if (data == null) {
 			modifyButtonStartStopResume("no data", false);
+			ModernUiTheme.styleRunStateButton(startStopResumeButton, ModernUiTheme.RunButtonState.START);
 			return;
 		}
 
 		Object message = null;
+		ModernUiTheme.RunButtonState state;
 
 		if (data.hasRoundsLimit()) {
 
@@ -3652,24 +3657,32 @@ public class ProgramWindow extends javax.swing.JFrame {
 				message = String
 						.format("STOP (%" + String.valueOf(data.getRoundsLimit()).length() + "s/"
 								+ data.getRoundsLimit() + ")", data.roundsCompleted);
+				state = ModernUiTheme.RunButtonState.STOP;
 
 			} else { // reached previous round limit or just set one up
 				message = ButtonStartStopMessage.START + " for " + data.getRoundsLimit() + " rounds";
+				state = (data.rounds == 0)
+						? ModernUiTheme.RunButtonState.START
+						: ModernUiTheme.RunButtonState.RESUME;
 			}
 
 		} else { // without round limit
 			if (isComputing()) {
 				message = ButtonStartStopMessage.STOP;
+				state = ModernUiTheme.RunButtonState.STOP;
 
 			} else if (data.rounds == 0) {
 				message = ButtonStartStopMessage.START;
+				state = ModernUiTheme.RunButtonState.START;
 
 			} else {
 				message = ButtonStartStopMessage.RESUME;
+				state = ModernUiTheme.RunButtonState.RESUME;
 			}
 		}
 
 		modifyButtonStartStopResume(message, true);
+		ModernUiTheme.styleRunStateButton(startStopResumeButton, state);
 	}
 	
 	/**

@@ -258,6 +258,24 @@ public class CliAndBlastUnitTest {
                 clans.gui.ModernUiTheme.styleToolbarButton(secondary, false);
                 clans.gui.ModernUiTheme.styleCheckBox(check);
                 clans.gui.ModernUiTheme.styleTextField(field, false);
+
+                clans.gui.ModernUiTheme.styleRunStateButton(primary, clans.gui.ModernUiTheme.RunButtonState.START);
+                assertEquals(clans.gui.ModernUiTheme.ACCENT_BLUE, primary.getBackground());
+                assertEquals(java.awt.Color.WHITE, primary.getForeground());
+                assertPaintedRgb(primary, 120, 32, clans.gui.ModernUiTheme.ACCENT_BLUE.getRGB());
+
+                clans.gui.ModernUiTheme.styleRunStateButton(primary, clans.gui.ModernUiTheme.RunButtonState.STOP);
+                assertEquals(clans.gui.ModernUiTheme.ACCENT_RED, primary.getBackground());
+                assertEquals(java.awt.Color.WHITE, primary.getForeground());
+                assertPaintedRgb(primary, 120, 32, clans.gui.ModernUiTheme.ACCENT_RED.getRGB());
+
+                clans.gui.ModernUiTheme.styleRunStateButton(primary, clans.gui.ModernUiTheme.RunButtonState.RESUME);
+                primary.setEnabled(false);
+                assertPaintedRgb(primary, 120, 32, clans.gui.ModernUiTheme.DISABLED_BG.getRGB());
+                primary.setEnabled(true);
+                assertEquals(clans.gui.ModernUiTheme.ACCENT_GREEN, primary.getBackground());
+                assertEquals(java.awt.Color.WHITE, primary.getForeground());
+                assertPaintedRgb(primary, 120, 32, clans.gui.ModernUiTheme.ACCENT_GREEN.getRGB());
                 assertTrue(clans.gui.WindowAbout.buildAboutText().contains("material-ui-swing"));
             } catch (Throwable t) {
                 failure[0] = t;
@@ -266,5 +284,21 @@ public class CliAndBlastUnitTest {
         if (failure[0] != null) {
             throw new AssertionError("Material UI setup failed", failure[0]);
         }
+    }
+
+    private static void assertPaintedRgb(javax.swing.JButton button, int w, int h, int expectedRgb) {
+        button.setSize(w, h);
+        button.doLayout();
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(
+                w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g2 = img.createGraphics();
+        try {
+            button.paint(g2);
+        } finally {
+            g2.dispose();
+        }
+        int cornerPixel = img.getRGB(4, 4);
+        assertEquals(expectedRgb, cornerPixel,
+                String.format("Expected 0x%08X but painted 0x%08X", expectedRgb, cornerPixel));
     }
 }
