@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import clans.io.BlastTempFiles;
 import clans.io.BlastVersion2;
+import clans.model.ClusterData;
 import clans.model.proteins.MinimalHsp;
 
 /**
@@ -300,5 +301,19 @@ public class CliAndBlastUnitTest {
         int cornerPixel = img.getRGB(4, 4);
         assertEquals(expectedRgb, cornerPixel,
                 String.format("Expected 0x%08X but painted 0x%08X", expectedRgb, cornerPixel));
+    }
+
+    @Test
+    public void defaultMaxMoveIsConservativeZeroPointZeroOne() {
+        ClusterData fresh = new ClusterData(
+                new clans.model.proteins.MinimalHsp[0],
+                new clans.model.proteins.AminoAcidSequence[0],
+                new String[0],
+                new java.util.HashMap<String, Integer>(),
+                10.0, 0.1, -1f, 0, 1, false, "", "blastp ", true,
+                "makeblastdb -dbtype prot", new String[0], new StringBuffer(), null);
+        assertEquals(0.01f, fresh.maxmove, 1e-7f);
+        clans.io.ClusterDataLoadHelper helper = new clans.io.ClusterDataLoadHelper();
+        assertEquals(0.01f, helper.maxmove, 1e-7f);
     }
 }

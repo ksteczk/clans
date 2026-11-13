@@ -74,7 +74,7 @@ public class ClusterData {
 	public float[][] positions = null;
 	public float[][] posarr = null;
 	public boolean cluster2d = false;
-	public float maxmove = 0.1f;
+	public float maxmove = 0.01f;
 	public double pvalue_threshold = 1;
 	public double mineval = 1;
 	public double cooling = 1;

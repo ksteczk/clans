@@ -180,7 +180,7 @@ public class WindowOptions extends javax.swing.JFrame {
 
         settingpanel.add(maxrepdistbutton);
 
-        maxmovefield.setText("0.1");
+        maxmovefield.setText("0.01");
         maxmovefield.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
             	standardActionPerformed(evt);

@@ -40,7 +40,7 @@ public class ClusterDataLoadHelper {
     public float dampening=0.2f;
     public float zoom=1;
     public double minattract=1;
-    public float maxmove=0.1f;
+    public float maxmove=0.01f;
     public double pval=-1;
     public double[][] rotmtx={{1,0,0},{0,1,0},{0,0,1}};//default
     public boolean cluster2d=false;
