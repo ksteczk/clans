@@ -11,6 +11,13 @@ public class ClusterMethods {
 	public static final java.util.Random rand = new java.util.Random(System.currentTimeMillis());
 
 	/**
+	 * Sets the seed of the shared random number generator for deterministic runs/tests.
+	 */
+	public static void setRandomSeed(long seed) {
+		rand.setSeed(seed);
+	}
+
+	/**
 	 * take the hsp objects from indata and compute "attraction" values for all sequence pairs once you have those try
 	 * to cluster the data in 2d by "energy minimization" approach. iterative approch, might want to specify maximum
 	 * number of iterations use the positions array and the attracion/repulsion values to compute movement vectors for
