@@ -4,7 +4,7 @@ public class MinimalHsp {
 
 	public final int query;
 	public final int hit;
-	public float[] val = new float[0];
+	public double[] val = new double[0];
 
 	/**
 	 * 
@@ -30,7 +30,7 @@ public class MinimalHsp {
 	 * @param i2
 	 * @param pv
 	 */
-	public MinimalHsp(int i1, int i2, float[] pv) {
+	public MinimalHsp(int i1, int i2, double[] pv) {
 		this.query = i1;
 		this.hit = i2;
 		this.val = pv;
@@ -42,10 +42,10 @@ public class MinimalHsp {
 	 * @param i2
 	 * @param pv
 	 */
-	public MinimalHsp(int i1, int i2, float pv) {
+	public MinimalHsp(int i1, int i2, double pv) {
 		this.query = i1;
 		this.hit = i2;
-		this.val = new float[1];
+		this.val = new double[1];
 		val[0] = pv;
 	}
 
@@ -53,9 +53,9 @@ public class MinimalHsp {
 	 * 
 	 * @param pv
 	 */
-	public void addpval(float pv) {
+	public void addpval(double pv) {
 		int length = val.length;
-		float[] tmp = new float[length + 1];
+		double[] tmp = new double[length + 1];
 		for (int i = 0; i < length; i++) {
 			tmp[i] = val[i];
 		}// end for i
