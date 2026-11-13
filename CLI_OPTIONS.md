@@ -10,22 +10,29 @@ java -jar target/clans.jar -help
 
 ---
 
-## 1. Compilation & Testing Procedure
+## 1. Compilation & Testing Procedure (Linux & Windows)
 
 ### Requirements
-- **JDK:** Java 21 or newer (`java -version`, `javac -version`)
+- **JDK:** Java 21 or newer (`java -version`, `javac -version`) with JNI headers (`<JAVA_HOME>/include/`).
 - **Build tool:** Apache Maven 3.8+ (`mvn -version`)
+- **Optional CUDA GPU acceleration (`-gpu T`):** NVIDIA CUDA Toolkit (`nvcc`), CUDA-capable GPU driver at runtime, plus on **Windows** Visual Studio C++ Build Tools (`cl.exe` via *x64 Native Tools Command Prompt for VS*).
 - **External sequence search tools (only required when running BLAST from FASTA / adding sequences):**
   - Default: NCBI **BLAST+** (`blastp` and `makeblastdb` in `PATH`, or provided via `-blastpath` / `-formatdbpath`)
   - Optional legacy mode (`-blastpgp`): legacy NCBI BLAST (`blastpgp` and `formatdb` in `PATH`, with `BLASTMAT` configured if needed)
 
 ### Build an executable fat-JAR (`target/clans.jar`)
 
+**Linux (Bash):**
 ```bash
 mvn clean package
 ```
 
-This compiles all sources in `src/`, executes all JUnit 5 unit and regression tests in `tests/java/`, and packages a self-contained runnable JAR at `target/clans.jar` (`Main-Class: clans.Main`).
+**Windows (PowerShell or Command Prompt):**
+```powershell
+mvn clean package
+```
+
+This compiles all sources in `src/` (including the `material-ui-swing` Look & Feel and `MANIFEST.MF` `Add-Opens` entries for Java 21), executes all JUnit 5 unit and regression tests in `tests/java/`, and packages a self-contained runnable JAR at `target/clans.jar` (`Main-Class: clans.Main`). On Linux when `/usr/bin/nvcc` exists, Maven also compiles `libclans_cuda.so` automatically. For detailed CUDA compilation and standalone native recompilation on Linux and Windows, see [Section 7](#7-building--cuda-jni-native-library-linux--windows).
 
 ### Common build & verification commands
 
@@ -150,14 +157,90 @@ java -Xmx8g -jar target/clans.jar -olddata project.clans -newseqs new_batch.fast
 
 ---
 
-## 7. Building & CUDA JNI Native Library
+## 7. Building & CUDA JNI Native Library (Linux & Windows)
 
-- Standard Java + Maven build (packages pre-built `native/linux-x86_64/libclans_cuda.so` when present, and automatically compiles `src/main/cuda/clans_fr.cu` if `/usr/bin/nvcc` is installed via the `cuda` Maven profile):
-  ```bash
-  mvn clean package
-  ```
-- Force or skip the CUDA profile explicitly:
-  ```bash
-  mvn clean package -Pcuda      # compile libclans_cuda.so with nvcc and bundle into target/clans.jar
-  mvn clean package -P-cuda     # Java build only (bundles any pre-built native libraries in src/main/resources)
-  ```
+CLANS runs `-gpu T` via JNI (`clans.algorithms.fr.CudaFruchtermanReingold`). At runtime it tries loading the native library in two steps:
+1. `System.loadLibrary("clans_cuda")` — looks for `libclans_cuda.so` (Linux) or `clans_cuda.dll` (Windows) in `-Djava.library.path`, `LD_LIBRARY_PATH` (Linux), or `PATH` / the working directory (Windows).
+2. Bundled resource inside `target/clans.jar` — extracts `/native/linux-x86_64/libclans_cuda.so` or `/native/windows-x86_64/clans_cuda.dll` to a temporary file.
+
+If neither is found (or no NVIDIA driver/GPU is present), `-gpu T` prints a warning and falls back safely to the multi-threaded CPU engine (`-cpu`).
+
+### A. Linux — Maven & `nvcc` build
+
+1. **Full build (auto-detects `/usr/bin/nvcc` via Maven profile `cuda`):**
+   ```bash
+   mvn clean package
+   ```
+   - Force CUDA compilation with `nvcc`:
+     ```bash
+     mvn clean package -Pcuda
+     ```
+   - Java-only build (skips `nvcc`, still bundles any prebuilt native binaries placed in `src/main/resources/native/`):
+     ```bash
+     mvn clean package -P-cuda
+     ```
+
+2. **Compile or recompile `libclans_cuda.so` manually from `src/main/cuda/clans_fr.cu`:**
+   Use this if `nvcc` is in a non-default path (e.g., `/usr/local/cuda/bin/nvcc`), if you want to target a specific GPU compute capability (e.g., `sm_80` for A100, `sm_89` for Ada/RTX 40xx, `sm_90` for H100), or if you already have `target/clans.jar` and only want to compile the GPU library:
+   ```bash
+   mkdir -p src/main/resources/native/linux-x86_64
+   nvcc -O3 -cudart static \
+     -gencode=arch=compute_70,code=sm_70 \
+     -gencode=arch=compute_80,code=sm_80 \
+     -gencode=arch=compute_86,code=sm_86 \
+     -gencode=arch=compute_89,code=sm_89 \
+     --shared -Xcompiler -fPIC \
+     -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+     src/main/cuda/clans_fr.cu \
+     -o src/main/resources/native/linux-x86_64/libclans_cuda.so
+   ```
+   Then either:
+   - **Bundle into `target/clans.jar`:** run `mvn package -P-cuda` (or `mvn test-compile package -P-cuda`), **or**
+   - **Use alongside an existing `clans.jar` without rebuilding Java:** copy `libclans_cuda.so` next to `clans.jar` and run:
+     ```bash
+     java -Djava.library.path=. -Xmx16g -jar clans.jar -load project.clans -gpu T
+     ```
+
+   > **Note (GPU machine without JDK headers):** If the GPU node only has a JRE (missing `$JAVA_HOME/include/jni.h`), copy the `include/` directory from a Linux JDK 21 installation (specifically `jni.h` and `linux/jni_md.h`) and pass `-I/path/to/jdk-include -I/path/to/jdk-include/linux` to `nvcc`.
+
+### B. Windows — Maven & CUDA DLL (`clans_cuda.dll`) build
+
+1. **Java-only build (PowerShell or CMD, JDK 21+ & Maven 3.8+):**
+   ```powershell
+   mvn clean package
+   ```
+   `pom.xml`'s `cuda` profile only triggers on Linux (`/usr/bin/nvcc`), so Windows builds `target/clans.jar` cleanly out of the box (and bundles `clans_cuda.dll` if you place it in `src\main\resources\native\windows-x86_64\clans_cuda.dll` before packaging).
+
+2. **Compile `clans_cuda.dll` with CUDA Toolkit + Visual Studio MSVC:**
+   Open **"x64 Native Tools Command Prompt for VS"** (so `cl.exe` and the Windows SDK are on `PATH`, with NVIDIA CUDA Toolkit installed and `JAVA_HOME` pointing to JDK 21):
+   ```bat
+   mkdir src\main\resources\native\windows-x86_64
+   nvcc -O3 -cudart static ^
+     -gencode=arch=compute_70,code=sm_70 ^
+     -gencode=arch=compute_80,code=sm_80 ^
+     -gencode=arch=compute_86,code=sm_86 ^
+     -gencode=arch=compute_89,code=sm_89 ^
+     --shared ^
+     -I"%JAVA_HOME%\include" -I"%JAVA_HOME%\include\win32" ^
+     src\main\cuda\clans_fr.cu ^
+     -o src\main\resources\native\windows-x86_64\clans_cuda.dll
+   ```
+   *(Add `-allow-unsupported-compiler` if your installed Visual Studio version is newer than the CUDA Toolkit's official cutoff, or narrow `-gencode` to your local GPU architecture such as `-arch=sm_86` for faster compilation.)*
+
+   Then either:
+   - **Bundle into `target\clans.jar`:** run `mvn package` (Maven packages everything inside `src\main\resources` into the fat-JAR so `java -jar target\clans.jar -gpu T` finds `clans_cuda.dll` automatically), **or**
+   - **Use alongside an existing `clans.jar`:** place `clans_cuda.dll` in the same directory as `clans.jar` (or in a folder on `PATH`) and run:
+     ```powershell
+     java -Djava.library.path=. -Xmx16g -jar clans.jar -load project.clans -gpu T
+     ```
+
+### C. Recompiling Java classes alone (when `target/clans.jar` dependencies haven't changed)
+
+If you modify only Java sources (`.java`) and want a fast rebuild without re-downloading plugins or touching native code:
+```bash
+mvn compile jar:jar shade:shade
+```
+Or to skip tests temporarily after editing a single source:
+```bash
+mvn package -DskipTests -P-cuda
+```

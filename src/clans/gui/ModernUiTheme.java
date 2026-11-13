@@ -21,32 +21,38 @@ import javax.swing.UIManager;
 import javax.swing.UnsupportedLookAndFeelException;
 import javax.swing.border.Border;
 
+import mdlaf.MaterialLookAndFeel;
+import mdlaf.components.button.MaterialButtonUI;
+import mdlaf.themes.MaterialLiteTheme;
+
 /**
  * Shared modern Swing look-and-feel and styling helpers for CLANS windows.
- * Uses JDK's built-in Nimbus Look &amp; Feel with a cohesive slate/blue palette
- * so no external UI library dependency is required.
+ * Uses {@code material-ui-swing} ({@link MaterialLiteTheme}) with a safe fallback to
+ * Nimbus / system Look &amp; Feel if Material initialization is unavailable.
  */
 public final class ModernUiTheme {
 
-    public static final Color BG_WINDOW = new Color(244, 246, 249);
-    public static final Color BG_PANEL = new Color(238, 242, 246);
+    public static final Color BG_WINDOW = new Color(250, 250, 250);
+    public static final Color BG_PANEL = new Color(245, 247, 250);
     public static final Color BG_SURFACE = Color.WHITE;
     public static final Color BG_READONLY = new Color(241, 245, 249);
-    public static final Color BORDER_SUBTLE = new Color(203, 213, 225);
-    public static final Color TEXT_PRIMARY = new Color(30, 41, 59);
-    public static final Color TEXT_MUTED = new Color(71, 85, 105);
-    public static final Color ACCENT_BLUE = new Color(37, 99, 235);
-    public static final Color ACCENT_BLUE_SOFT = new Color(219, 234, 254);
-    public static final Color ACCENT_DARK = new Color(15, 23, 42);
+    public static final Color BORDER_SUBTLE = new Color(209, 217, 224);
+    public static final Color TEXT_PRIMARY = new Color(33, 37, 41);
+    public static final Color TEXT_MUTED = new Color(96, 112, 128);
+    public static final Color ACCENT_BLUE = new Color(25, 118, 210);
+    public static final Color ACCENT_BLUE_HOVER = new Color(21, 101, 192);
+    public static final Color ACCENT_BLUE_SOFT = new Color(227, 242, 253);
+    public static final Color ACCENT_DARK = new Color(38, 50, 56);
 
     private static volatile boolean installed = false;
+    private static volatile boolean materialActive = false;
 
     private ModernUiTheme() {
     }
 
     /**
-     * Installs Nimbus Look &amp; Feel and modern UI defaults once per JVM session.
-     * Safe to invoke from headless environments (fails gracefully if toolkit unavailable).
+     * Installs {@code MaterialLookAndFeel} ({@code MaterialLiteTheme}) once per JVM session,
+     * falling back gracefully to Nimbus / System L&amp;F if needed.
      */
     public static synchronized void installOnce() {
         if (installed) {
@@ -54,35 +60,50 @@ public final class ModernUiTheme {
         }
         installed = true;
 
+        boolean lafSet = false;
         try {
-            boolean nimbusSet = false;
-            for (UIManager.LookAndFeelInfo info : UIManager.getInstalledLookAndFeels()) {
-                if ("Nimbus".equals(info.getName())) {
-                    UIManager.setLookAndFeel(info.getClassName());
-                    nimbusSet = true;
-                    break;
+            UIManager.setLookAndFeel(new MaterialLookAndFeel(new MaterialLiteTheme()));
+            materialActive = true;
+            lafSet = true;
+        } catch (Throwable materialError) {
+            materialActive = false;
+            System.err.println("Notice: Material UI Look & Feel unavailable ("
+                    + materialError.getMessage() + "); falling back to Nimbus.");
+        }
+
+        if (!lafSet) {
+            try {
+                boolean nimbusSet = false;
+                for (UIManager.LookAndFeelInfo info : UIManager.getInstalledLookAndFeels()) {
+                    if ("Nimbus".equals(info.getName())) {
+                        UIManager.setLookAndFeel(info.getClassName());
+                        nimbusSet = true;
+                        break;
+                    }
                 }
+                if (!nimbusSet) {
+                    UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+                }
+            } catch (ClassNotFoundException | InstantiationException | IllegalAccessException
+                    | UnsupportedLookAndFeelException ignored) {
+                // Keep default L&F if Nimbus/System cannot be loaded
             }
-            if (!nimbusSet) {
-                UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-            }
-        } catch (ClassNotFoundException | InstantiationException | IllegalAccessException
-                | UnsupportedLookAndFeelException ignored) {
-            // Keep default L&F if Nimbus/System cannot be loaded
         }
 
         Font baseFont = new Font("SansSerif", Font.PLAIN, 13);
         UIManager.put("defaultFont", baseFont);
-        UIManager.put("control", BG_WINDOW);
-        UIManager.put("info", BG_SURFACE);
-        UIManager.put("nimbusBase", new Color(71, 85, 105));
-        UIManager.put("nimbusBlueGrey", new Color(226, 232, 240));
-        UIManager.put("nimbusSelectionBackground", ACCENT_BLUE);
-        UIManager.put("nimbusSelectedText", Color.WHITE);
-        UIManager.put("nimbusFocus", ACCENT_BLUE);
-        UIManager.put("text", TEXT_PRIMARY);
-        UIManager.put("textForeground", TEXT_PRIMARY);
-        UIManager.put("textBackground", BG_SURFACE);
+        if (!materialActive) {
+            UIManager.put("control", BG_WINDOW);
+            UIManager.put("info", BG_SURFACE);
+            UIManager.put("nimbusBase", new Color(71, 85, 105));
+            UIManager.put("nimbusBlueGrey", new Color(226, 232, 240));
+            UIManager.put("nimbusSelectionBackground", ACCENT_BLUE);
+            UIManager.put("nimbusSelectedText", Color.WHITE);
+            UIManager.put("nimbusFocus", ACCENT_BLUE);
+            UIManager.put("text", TEXT_PRIMARY);
+            UIManager.put("textForeground", TEXT_PRIMARY);
+            UIManager.put("textBackground", BG_SURFACE);
+        }
 
         UIManager.put("Button.font", baseFont);
         UIManager.put("ToggleButton.font", baseFont);
@@ -97,6 +118,13 @@ public final class ModernUiTheme {
         UIManager.put("ToolTip.foreground", Color.WHITE);
         UIManager.put("ToolTip.border", BorderFactory.createEmptyBorder(4, 8, 4, 8));
         UIManager.put("Button.defaultButtonFollowsFocus", Boolean.TRUE);
+    }
+
+    /**
+     * Returns {@code true} if {@code material-ui-swing} was successfully installed as the active L&amp;F.
+     */
+    public static boolean isMaterialActive() {
+        return materialActive;
     }
 
     /**
@@ -123,6 +151,10 @@ public final class ModernUiTheme {
             button.setBackground(ACCENT_BLUE);
             button.setForeground(Color.WHITE);
             button.setFont(button.getFont().deriveFont(Font.BOLD));
+            if (materialActive && button.getUI() instanceof MaterialButtonUI materialUi) {
+                materialUi.setColorMouseHoverNormalButton(ACCENT_BLUE_HOVER);
+                materialUi.setColorMouseHoverDefaultButton(ACCENT_BLUE_HOVER);
+            }
         }
     }
 

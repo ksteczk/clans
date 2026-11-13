@@ -4,14 +4,17 @@ CLANS (*Cluster Analysis of Sequences*) is a Java application for visualizing an
 
 ## Quick Start
 
-### Compile & Test (requires JDK 21+ and Maven 3.8+)
+### Compile & Test (Linux & Windows — requires JDK 21+ and Maven 3.8+)
 
 ```bash
 mvn clean package
 ```
 
-- Runs the JUnit 5 regression and CLI test suite (`mvn test`) and builds the runnable fat-JAR at `target/clans.jar`.
-- If `/usr/bin/nvcc` is available (Maven profile `cuda`), `mvn package` automatically compiles `src/main/cuda/clans_fr.cu` into `src/main/resources/native/linux-x86_64/libclans_cuda.so` and bundles it into `target/clans.jar` (extracted automatically on startup when `-gpu T` is enabled).
+- Runs the JUnit 5 regression, Material UI, and CLI test suite (`mvn test`) and builds the runnable fat-JAR at `target/clans.jar`.
+- Bundles the `material-ui-swing` (`MaterialLiteTheme`) Look & Feel and automatically declares `Add-Opens` in `MANIFEST.MF` so `java -jar target/clans.jar` works on Java 21 without extra JVM flags.
+- **Linux with CUDA Toolkit (`/usr/bin/nvcc`):** The Maven `cuda` profile activates automatically, compiles `src/main/cuda/clans_fr.cu` into `src/main/resources/native/linux-x86_64/libclans_cuda.so`, and embeds it in `target/clans.jar`.
+- **Windows / Java-only build:** If `nvcc` is not present on Linux (or on Windows), Maven skips CUDA compilation (`-P-cuda`) and packages any prebuilt native libraries found under `src/main/resources/native/`.
+- To compile or recompile only the CUDA JNI library (`libclans_cuda.so` on Linux or `clans_cuda.dll` on Windows using *x64 Native Tools Command Prompt for VS* + `nvcc`) and either embed it into `target/clans.jar` or use it beside an existing JAR via `-Djava.library.path=.`, see **Section 1 & Section 7** in [CLI_OPTIONS.md](CLI_OPTIONS.md).
 - To print all available CLI flags:
 
 ```bash

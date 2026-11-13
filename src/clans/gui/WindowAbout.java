@@ -86,8 +86,13 @@ public class WindowAbout extends javax.swing.JDialog {
 				+ "   - Fixed multi-threaded sequence addition (-olddata + -newseqs with -cpu > 1) and added headless -saveto.\n"
 				+ "\n"
 				+ "5. User Interface & Documentation:\n"
-				+ "   - Updated Swing Look & Feel using Nimbus with a clean palette while preserving the classic button grid.\n"
-				+ "   - Added -help CLI summary and complete CLI/build documentation in CLI_OPTIONS.md.\n";
+				+ "   - Modernized Swing Look & Feel with material-ui-swing (MaterialLiteTheme, safe Nimbus fallback) "
+				+ "and hardened EDT frame pacing for remote X11 sessions.\n"
+				+ "   - Added -help CLI summary and complete build/CLI documentation in README.md and CLI_OPTIONS.md.\n"
+				+ "\n"
+				+ "6. Optional CUDA GPU Acceleration:\n"
+				+ "   - Added JNI/CUDA Fruchterman-Reingold backend (-gpu T) keeping SoA/CSR state resident in VRAM across rounds.\n"
+				+ "   - Bundles libclans_cuda.so in clans.jar and falls back safely to the multi-threaded CPU engine when no GPU is present.\n";
 	}
 
 }

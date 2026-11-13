@@ -235,4 +235,36 @@ public class CliAndBlastUnitTest {
         assertEquals(0, edtErrors.get(), "No EDT/Swing/render exceptions allowed");
         assertTrue(paintedFrames.get() < 6500, "Frame pacing should coalesce redundant repaints");
     }
+
+    @Test
+    public void materialLookAndFeelInstallsAndStylesToolbarComponents() throws Exception {
+        final Throwable[] failure = new Throwable[1];
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            try {
+                clans.gui.ModernUiTheme.installOnce();
+                assertTrue(clans.gui.ModernUiTheme.isMaterialActive(),
+                        "MaterialLookAndFeel should be active");
+                assertEquals("mdlaf.MaterialLookAndFeel",
+                        javax.swing.UIManager.getLookAndFeel().getClass().getName());
+
+                javax.swing.JPanel bar = new javax.swing.JPanel();
+                javax.swing.JMenuBar menuBar = new javax.swing.JMenuBar();
+                javax.swing.JButton primary = new javax.swing.JButton("Run");
+                javax.swing.JButton secondary = new javax.swing.JButton("Stop");
+                javax.swing.JCheckBox check = new javax.swing.JCheckBox("Cluster");
+                javax.swing.JTextField field = new javax.swing.JTextField("100");
+                clans.gui.ModernUiTheme.styleControlBar(bar, menuBar);
+                clans.gui.ModernUiTheme.styleToolbarButton(primary, true);
+                clans.gui.ModernUiTheme.styleToolbarButton(secondary, false);
+                clans.gui.ModernUiTheme.styleCheckBox(check);
+                clans.gui.ModernUiTheme.styleTextField(field, false);
+                assertTrue(clans.gui.WindowAbout.buildAboutText().contains("material-ui-swing"));
+            } catch (Throwable t) {
+                failure[0] = t;
+            }
+        });
+        if (failure[0] != null) {
+            throw new AssertionError("Material UI setup failed", failure[0]);
+        }
+    }
 }
