@@ -6,6 +6,7 @@ import java.util.*;
 
 import clans.algorithms.EnrichWithSimilarSequences;
 import clans.algorithms.ClusterDetection;
+import clans.algorithms.fruchtermanreingold.FruchtermanReingoldEngine;
 import clans.gui.ProgramWindow;
 import clans.headless.ClusteringWithoutGui;
 import clans.io.AlignmentHandling;
@@ -57,6 +58,8 @@ public class Main {
 			return;
 		}
 
+		FruchtermanReingoldEngine.fixMomentumCopy = fixMomentum;
+
 		if (!start_computations()) {
 			System.err.println("Error in start_computations().");
 		}
@@ -94,6 +97,7 @@ public class Main {
 	static boolean save_intermediate_results = false;// do I want to save my sequence positions in 3d?
 	static boolean docalc = true;// do I want to do calculations or just open a clustertest window?
 	static boolean nographics = false;// do I want to NOT start the graphical interface?
+	static boolean fixMomentum = false;// opt-in fix for legacy shiftMovementsToLastMovements shallow-copy behavior
 	static String savetoname = null;// define a savefile to save results to (only if used in conjunction with -dorounds
 									// and -load)
 	static boolean initialize = false; // if true will initialize the clustermap upon loading
@@ -165,6 +169,7 @@ public class Main {
 				.println("-maxenrichseqsnum get at most this number of sequences for each query (in enrichment) (def: unlimited)");
 		System.out.println("-exhaustive (number) 0=one way search; 1=backvalidation; 2=redo all blast runs (def: 1)");
 		System.out.println("            when adding sequences, calculate the pairwise blast values by(see above)");
+		System.out.println("-fixmomentum t/F preserve previous-round momentum vectors instead of legacy zeroing behavior");
 		System.out.println("-------------------OPTIONS--------------------");
 	}
 
@@ -222,6 +227,7 @@ public class Main {
 		}
 
 		System.out.println("exhaustive=" + exhaustive + "; 0=one way search; 1=backvalidation; 2=redo all blast runs");
+		System.out.println("fixmomentum=" + fixMomentum);
 		System.out.println("--------------END OF SETTINGS----------------\n");
 	}
 
@@ -1158,6 +1164,22 @@ public class Main {
 					}
 				} else {
 					System.err.println("Error reading -rmseqseval, missing argument.");
+					return false;
+				}
+				i++;
+				continue;
+			}
+
+			if (args[i].equalsIgnoreCase("-fixmomentum")) {
+				i++;
+				if (i < args.length) {
+					if (args[i].equalsIgnoreCase("TRUE") || args[i].equalsIgnoreCase("T")) {
+						fixMomentum = true;
+					} else {
+						fixMomentum = false;
+					}
+				} else {
+					System.err.println("Error reading -fixmomentum, missing argument.");
 					return false;
 				}
 				i++;

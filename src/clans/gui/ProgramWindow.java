@@ -12,6 +12,7 @@ import clans.UnusedWeirdClassPreviouslyCalledSelectclass;
 import clans.algorithms.ClusterDetection;
 import clans.algorithms.ClusterDetectionBootstrapping;
 import clans.algorithms.fruchtermanreingold.ClusterMethods;
+import clans.algorithms.fruchtermanreingold.IterationHost;
 import clans.algorithms.fruchtermanreingold.IterationsComputerThread;
 import clans.io.BlastHitHandling;
 import clans.io.ClusterDataLoadHelper;
@@ -153,8 +154,89 @@ public class ProgramWindow extends javax.swing.JFrame {
 	 * (first column). Then run "jstack <process id>" to see all threads of your process.
 	 */
 	private void initializeComputationThread() {
-		reporterThread = new ReporterThread(this, new IterationsComputerThread(this, data),
+		reporterThread = new ReporterThread(this, new IterationsComputerThread(createIterationHost(), data),
 				reporterWaitForIteratorThreadStartLock, computationLock, "computationHasStopped", "ReporterThread");
+	}
+
+	private IterationHost createIterationHost() {
+		return new IterationHost() {
+			@Override
+			public void onIterationStarted() {
+				informAboutCompletedIteration();
+			}
+
+			@Override
+			public void onRoundsProgress() {
+				updateStartStopResumeButtonLabel();
+			}
+
+			@Override
+			public void onRoundsLimitReached(String completionMessage) {
+				if (messageOverlayActive) {
+					messageOverlay.setCustomMessage(completionMessage, null,
+							messageOverlay.getColorSuccess(), messageOverlay.getDurationInfo(), true, false);
+				} else {
+					System.out.println(completionMessage);
+				}
+			}
+
+			@Override
+			public void waitUntilReadyForNextRound() {
+				if (draw_area.isFocusOwner()) {
+					try {
+						while (recalc == false) {
+							Thread.sleep(100);
+						}
+					} catch (InterruptedException ie) {
+						System.err.println("Interrupted sleep in computethread");
+					}
+				}
+			}
+
+			@Override
+			public void syncChangedOptionsIfNeeded() {
+				updateOptionValuesFromOptionsWindow();
+			}
+
+			@Override
+			public Object getSelectedSequencesLock() {
+				return selectedSequencesLock;
+			}
+
+			@Override
+			public boolean shouldOptimizeOnlySelectedSequences() {
+				return optimizeOnlySelectedSequences();
+			}
+
+			@Override
+			public int getDetailLevel() {
+				return level;
+			}
+
+			@Override
+			public void onRoundCompleted(int round, double currcool, float tmpcool, boolean nographics) {
+				if (options_window != null) {
+					options_window.currcoolfield.setText(String.valueOf(tmpcool));
+				}
+				if (round % skiprounds == 0 && !nographics) {
+					recalc = false;
+					repaint();
+				}
+			}
+
+			@Override
+			public void onAbsoluteZeroReached() {
+				modifyButtonStartStopResume("DONE (absolute zero)", true);
+			}
+
+			@Override
+			public void onComputationFinished() {
+				repaint();
+				synchronized (computationLock) {
+					computationLock.notify();
+				}
+			}
+		};
 	}
 
 	/**

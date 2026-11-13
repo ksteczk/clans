@@ -5,113 +5,74 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
 
-import clans.gui.ProgramWindow;
 import clans.io.FileHandling;
 import clans.model.ClusterData;
 
 /**
- * Class that handles the actual iteration computation.
+ * Class that handles the actual iteration computation without direct GUI coupling.
  */
 public class IterationsComputerThread extends java.lang.Thread {
 
-	/**
-	 * Creates a new thread instance for computing iterations of the algorithm with thead name "computation thread".
-	 * <p>
-	 * Note: Named threads are easier to debug! On a command line run command "jps -l" to get the programs process
-	 * id (first column). Then run "jstack <process id>" to see all threads of your process.
-	 * 
-	 * @param parent
-	 *            The GUI to which this thread belongs.
-	 */
-	public IterationsComputerThread(ProgramWindow parent, ClusterData data) {
-		this.parent = parent;
+	private final IterationHost host;
+	private final ClusterData data;
+
+	public IterationsComputerThread(IterationHost host, ClusterData data) {
+		this.host = host;
 		this.data = data;
-		
+
 		setName("IterationsComputerThread");
 	}
 
-	final Object syncon = new Object(); // dummy object to sync on
-	
-	ProgramWindow parent;
-	ClusterData data;
-
-	/**
-	 * Starts the computation by either computing itself (if {@code data.cpu}==1) or spawning {@code data.cpu} many
-	 * child threads that do the work.
-	 */
 	@Override
 	public void run() {
 
 		data.roundsCompleted = 0;
-		
+
 		while (!Thread.currentThread().isInterrupted()) {
 			data.rounds++;
-			parent.informAboutCompletedIteration();
+			host.onIterationStarted();
 			if (data.hasRoundsLimit()) {
 				data.roundsCompleted++;
 
 				if (data.roundsCompleted < data.getRoundsLimit()) {
-					parent.updateStartStopResumeButtonLabel();
+					host.onRoundsProgress();
 
 				} else {
 					Thread.currentThread().interrupt();
-					
-					String completion_message = "completed the planned " + data.getRoundsLimit() + " rounds";
-					if (parent.messageOverlayActive) {
-						parent.messageOverlay.setCustomMessage(completion_message, null,
-								parent.messageOverlay.getColorSuccess(), parent.messageOverlay.getDurationInfo(), true, false);
-					} else {
-						System.out.println(completion_message);
-					}
-
+					String completionMessage = "completed the planned " + data.getRoundsLimit() + " rounds";
+					host.onRoundsLimitReached(completionMessage);
 					break;
 				}
 			}
 
-			// first see whether the main window has the focus
-			if (parent.draw_area.isFocusOwner()) {
-				// mainwindow has the focus, then see whether I am done drawing
-				try {
-					while (parent.recalc == false) {
-						Thread.sleep(100);
-					}
-				} catch (InterruptedException ie) {
-					System.err.println("Interrupted sleep in computethread");
-				}
-			}
+			host.waitUntilReadyForNextRound();
 
 			if (data.changedvals) {
-				parent.updateOptionValuesFromOptionsWindow();
+				host.syncChangedOptionsIfNeeded();
 				data.changedvals = false;
 			}
 
-			boolean optimize_only_selected_sequences;
-			synchronized (parent.selectedSequencesLock) {
-				/**
-				 * Keep this from changing by user GUI interaction while we copy the selected names.
-				 */
-				optimize_only_selected_sequences = parent.optimizeOnlySelectedSequences();
+			boolean optimizeOnlySelectedSequences;
+			synchronized (host.getSelectedSequencesLock()) {
+				optimizeOnlySelectedSequences = host.shouldOptimizeOnlySelectedSequences();
 
-				if (optimize_only_selected_sequences) {
+				if (optimizeOnlySelectedSequences) {
 
-					if ((data.selectedSequencesIndices.length == 0) || (data.selectedSequencesIndices.length == data.elements)) {
-						// nothing or everything selected -> no special treatment necessary
-						optimize_only_selected_sequences = false;
+					if ((data.selectedSequencesIndices.length == 0)
+							|| (data.selectedSequencesIndices.length == data.elements)) {
+						optimizeOnlySelectedSequences = false;
 
 					} else {
-						/**
-						 * Create a copy of the selected entries that will remain stable during this round of
-						 * calculations.
-						 */
 						data.selectedSequencesIndicesStableCopy = new int[data.selectedSequencesIndices.length];
-						System.arraycopy(data.selectedSequencesIndices, 0, data.selectedSequencesIndicesStableCopy, 0, data.selectedSequencesIndices.length);
+						System.arraycopy(data.selectedSequencesIndices, 0, data.selectedSequencesIndicesStableCopy, 0,
+								data.selectedSequencesIndices.length);
 					}
 				}
 			}
 
-			ClusterMethods.iterateOneRound(data, optimize_only_selected_sequences);
+			ClusterMethods.iterateOneRound(data, optimizeOnlySelectedSequences);
 
-			if (parent.level == 0 && data.save_intermediate_results) {
+			if (host.getDetailLevel() == 0 && data.save_intermediate_results) {
 				try {
 					PrintWriter outwriter = new PrintWriter(new BufferedWriter(new FileWriter(
 							data.getIntermediateResultfileName())));
@@ -142,23 +103,13 @@ public class IterationsComputerThread extends java.lang.Thread {
 
 			data.posarr = data.positions;
 			float tmpcool = (((float) ((int) (data.currcool * 100000))) / 100000);
-			if (parent.options_window != null) {
-				parent.options_window.currcoolfield.setText(String.valueOf(tmpcool));
-			}
+			host.onRoundCompleted(data.rounds, data.currcool, tmpcool, data.nographics);
 			if (tmpcool <= 1e-5) {
 				Thread.currentThread().interrupt();
-				parent.modifyButtonStartStopResume("DONE (absolute zero)", true);
-			}
-			if (data.rounds % parent.skiprounds == 0 && data.nographics == false) {
-				parent.recalc = false;
-				parent.repaint();
+				host.onAbsoluteZeroReached();
 			}
 		}
 
-		parent.repaint();
-		
-		synchronized (parent.computationLock) {
-			parent.computationLock.notify();
-		}
+		host.onComputationFinished();
 	}
 }

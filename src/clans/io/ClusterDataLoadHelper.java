@@ -3,6 +3,7 @@ package clans.io;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Vector;
 import java.util.concurrent.CancellationException;
@@ -519,25 +520,24 @@ public class ClusterDataLoadHelper {
 	public boolean parse_pos_block(BufferedReader buffered_file_handle, int expected_sequences) throws IOException {
 		int counter = 0;
         int mypos;
-        String[] tmparr;
         String inline;
-        
+        int[] tokBounds = new int[8];
+
         while (((inline = buffered_file_handle.readLine()) != null) && (inline.equalsIgnoreCase("</pos>") == false)) {
             //skip empty lines
             if (inline.length() == 0) {
                 continue;
             }
-            tmparr = inline.trim().split("\\s+");
-            if (tmparr.length != 4) {
+            int tokCount = scanWhitespaceTokens(inline, 0, inline.length(), tokBounds, 4);
+            if (tokCount != 4) {
                 System.err.println("ERROR reading positions from " + inline);
                 return false;
             }
-            //else
             try {
-                mypos = Integer.parseInt(tmparr[0]);
-                posarr[mypos][0] = Float.parseFloat(tmparr[1]);
-                posarr[mypos][1] = Float.parseFloat(tmparr[2]);
-                posarr[mypos][2] = Float.parseFloat(tmparr[3]);
+                mypos = Integer.parseInt(inline, tokBounds[0], tokBounds[1], 10);
+                posarr[mypos][0] = Float.parseFloat(inline.substring(tokBounds[2], tokBounds[3]));
+                posarr[mypos][1] = Float.parseFloat(inline.substring(tokBounds[4], tokBounds[5]));
+                posarr[mypos][2] = Float.parseFloat(inline.substring(tokBounds[6], tokBounds[7]));
                 counter++;
             } catch (NumberFormatException ne) {
                 System.err.println("ERROR, unable to parse int,double,double,double from " + inline);
@@ -550,6 +550,35 @@ public class ClusterDataLoadHelper {
         }		
         return true;
 	}
+
+    /**
+     * Scans whitespace-separated tokens in {@code s[from..to)} without regex or array allocations.
+     * Stores {@code [start, end)} pairs in {@code outBounds} up to {@code maxTokens}; returns total
+     * token count (or {@code maxTokens + 1} if exceeded).
+     */
+    private static int scanWhitespaceTokens(String s, int from, int to, int[] outBounds, int maxTokens) {
+        int count = 0;
+        int idx = from;
+        while (idx < to) {
+            while (idx < to && Character.isWhitespace(s.charAt(idx))) {
+                idx++;
+            }
+            if (idx >= to) {
+                break;
+            }
+            int start = idx;
+            while (idx < to && !Character.isWhitespace(s.charAt(idx))) {
+                idx++;
+            }
+            if (count >= maxTokens) {
+                return maxTokens + 1;
+            }
+            outBounds[count * 2] = start;
+            outBounds[count * 2 + 1] = idx;
+            count++;
+        }
+        return count;
+    }
 	
 	/**
 	 * Convenience method that calls {@code parse_hsp_block(BufferedReader, SwingWorker)} with SwingWorker {@code null}. This
@@ -576,12 +605,12 @@ public class ClusterDataLoadHelper {
 	 */
 	public boolean parse_hsp_block(BufferedReader buffered_file_handle, SwingWorker<Void, Integer> worker, int hspCount)
             throws IOException, CancellationException {
-        String[] split_result;
-        String tmpstr;
         HashMap<MinimalHsp, MinimalHsp> hspHash = new HashMap<MinimalHsp, MinimalHsp>((int) (hspCount / 0.75) + 1, 0.75f);
         String inline;
         int characters_for_round_number = 9;
         String format_for_round_number = "%" + characters_for_round_number + "s";
+        int[] leftBounds = new int[4];
+        double[] valScratch = new double[16];
         
         if (pval < 0) {
             pval = 1;
@@ -592,7 +621,8 @@ public class ClusterDataLoadHelper {
         while (((inline = buffered_file_handle.readLine()) != null) && (inline.equalsIgnoreCase("</hsp>") == false)) {
 
             // skip empty lines
-            if (inline.length() == 0) {
+            int len = inline.length();
+            if (len == 0) {
                 continue;
             }
 
@@ -609,49 +639,61 @@ public class ClusterDataLoadHelper {
                 }
             }
 
-            split_result = inline.split(":");
             if (inline.equalsIgnoreCase("DONE")) {
                 System.err.println("manually truncated file, returning results so far");
                 return false;
             }
-            
-            if (split_result.length != 2) {
+
+            int colonIdx = inline.indexOf(':');
+            if (colonIdx <= 0 || colonIdx >= len - 1 || inline.indexOf(':', colonIdx + 1) >= 0) {
                 System.err.println("ERROR parsing HSP data from " + inline + " right after line '" + lastline + "'");
                 return false;
             }
 
-            tmpstr = split_result[1]; // String with one or multiple p-values separated by any whitespace characters
-            split_result = split_result[0].split("\\s+"); // the query and subject identification numbers as Strings
-            
-            if (split_result.length != 2) {
+            int leftCount = scanWhitespaceTokens(inline, 0, colonIdx, leftBounds, 2);
+            if (leftCount != 2) {
                 System.err.println("ERROR, wrong hsp line " + inline);
                 return false;
             }
             
             try {
-                int myi = Integer.parseInt(split_result[0]);
-                int myj = Integer.parseInt(split_result[1]);
+                int myi = Integer.parseInt(inline, leftBounds[0], leftBounds[1], 10);
+                int myj = Integer.parseInt(inline, leftBounds[2], leftBounds[3], 10);
 
                 if (myi == myj) { // Connections to itself are useless
                     continue;
                 }
 
-                split_result = tmpstr.split("\\s+");
-                if (split_result.length == 0) {
+                int valCount = 0;
+                int idx = colonIdx + 1;
+                while (idx < len) {
+                    while (idx < len && Character.isWhitespace(inline.charAt(idx))) {
+                        idx++;
+                    }
+                    if (idx >= len) {
+                        break;
+                    }
+                    int start = idx;
+                    while (idx < len && !Character.isWhitespace(inline.charAt(idx))) {
+                        idx++;
+                    }
+                    if (valCount == valScratch.length) {
+                        valScratch = Arrays.copyOf(valScratch, valScratch.length * 2);
+                    }
+                    valScratch[valCount++] = Double.parseDouble(inline.substring(start, idx));
+                }
+                if (valCount == 0) {
                     continue;
                 }
 
                 MinimalHsp newHSP = new MinimalHsp(myi, myj);
-                if (hspHash.containsKey(newHSP)) {
-                    MinimalHsp oldHSP = hspHash.get(newHSP);
-                    for (int i = 0; i < split_result.length; i++) {
-                        oldHSP.addpval(Double.parseDouble(split_result[i]));
+                MinimalHsp oldHSP = hspHash.get(newHSP);
+                if (oldHSP != null) {
+                    for (int i = 0; i < valCount; i++) {
+                        oldHSP.addpval(valScratch[i]);
                     }
                 } else {
-                    newHSP.val = new double[split_result.length];
-                    for (int i = 0; i < split_result.length; i++) {
-                        newHSP.val[i] = Double.parseDouble(split_result[i]);
-                    }
+                    newHSP.val = Arrays.copyOf(valScratch, valCount);
                     hspHash.put(newHSP, newHSP);
                 }
             } catch (NumberFormatException Ne) {
@@ -665,7 +707,7 @@ public class ClusterDataLoadHelper {
         System.out.println(String.format(format_for_round_number, count));
         System.out.println("total HSPs: " + count);
         
-        if (inline.equalsIgnoreCase("</hsp>")) {
+        if (inline != null && inline.equalsIgnoreCase("</hsp>")) {
             blasthits = hspHash.values().toArray(new MinimalHsp[0]);
         } else {
             System.err.println("ERROR reading truncated file; <hsp> tag not closed by </hsp>");

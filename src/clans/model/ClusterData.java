@@ -22,6 +22,7 @@ import java.util.concurrent.CancellationException;
 import javax.swing.SwingWorker;
 
 import clans.algorithms.fruchtermanreingold.ClusterMethods;
+import clans.algorithms.fruchtermanreingold.FruchtermanReingoldEngine;
 import clans.algorithms.fruchtermanreingold.MovementComputerThread;
 import clans.gui.Shapes;
 import clans.io.ClusterDataLoadHelper;
@@ -64,6 +65,7 @@ public class ClusterData {
 	public int seqnum = 0;
 	public float[] seqlengths = null;
 	public MovementComputerThread[] movethreads = null;
+	public transient FruchtermanReingoldEngine frEngine = null;
 	public boolean usescval = false;
 	public MinimalAttractionValue[] attractionValues = null;
 
@@ -333,7 +335,7 @@ public class ClusterData {
 		int current_line = 0;
 		int hspCount = 0;
 
-		BufferedReader buffered_file_handle = new BufferedReader(new FileReader(infile));
+		BufferedReader buffered_file_handle = new BufferedReader(new FileReader(infile), 65536);
 
 		try {
 			System.out.println("Count HSPs in '" + infile.getAbsolutePath() + "'");
@@ -357,7 +359,7 @@ public class ClusterData {
 			buffered_file_handle.close();
 		}
 
-		buffered_file_handle = new BufferedReader(new FileReader(infile));
+		buffered_file_handle = new BufferedReader(new FileReader(infile), 65536);
 
 		try {
 			while ((inline = buffered_file_handle.readLine()) != null) {
@@ -620,7 +622,9 @@ public class ClusterData {
 		dotsize = loaded_data.dotsize;
 		ovalsize = loaded_data.ovalsize;
 		groupsize = loaded_data.groupsize;
-		polygons = clans.gui.Shapes.get(groupsize);
+		if (!nographics) {
+			polygons = clans.gui.Shapes.get(groupsize);
+		}
 		seqgroupsvec = loaded_data.seqgroupsvec;
 		if (seqgroupsvec.size() > 0) {
 			showSequenceGroups = true;

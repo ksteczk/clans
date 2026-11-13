@@ -30,17 +30,12 @@ public class ClusterMethods {
 	 *            selected this parameter is ignored.
 	 */
 	public static void iterateOneRound(ClusterData data, boolean move_only_selected_sequences) {
-		
-		shiftMovementsToLastMovements(data);
-		
-		synchronized(data.attractionValues) {
-			if (data.cpu == 1) {
-				computeOnSingleCpu(data, move_only_selected_sequences);
-
-			} else {
-				computeOnManyCpus(data, move_only_selected_sequences);
-			}
+		FruchtermanReingoldEngine engine = data.frEngine;
+		if (engine == null) {
+			engine = new FruchtermanReingoldEngine();
+			data.frEngine = engine;
 		}
+		engine.iterateOneRound(data, move_only_selected_sequences);
 	}
 
 	/**
