@@ -8,7 +8,7 @@ package clans.model.proteins;
  *
  * @author  tancred
  */
-public class MinimalAttractionValue {
+public class MinimalAttractionValue implements Comparable<MinimalAttractionValue> {
 
     /** Creates a new instance of minattvals */
     public MinimalAttractionValue() {
@@ -27,8 +27,6 @@ public class MinimalAttractionValue {
             this.query = seqRight;
             this.hit   = seqLeft;
         }
-
-        this.att=att;
     }
 
     public MinimalAttractionValue(int qnum, int hnum, float att) {
@@ -37,20 +35,29 @@ public class MinimalAttractionValue {
         this.att=att;
     }
 
-    public final int query;
-    public final int hit;
+    public int query;
+    public int hit;
     public float att=0;
 
+    public void setEndpoints(int u, int v) {
+        this.query = u;
+        this.hit = v;
+    }
+
 	/**
-	 * Only depends on query and hit
+	 * Only depends on query and hit. Uses golden-ratio mixing to avoid
+	 * diagonal collisions on (query, hit) index grids.
 	 */
 	@Override
 	public int hashCode() {
-		final int prime = 31;
-		int result = 1;
-		result = prime * result + query;
-		result = prime * result + hit;
-		return result;
+		int h = query * 0x9E3779B9 ^ hit;
+		return h ^ (h >>> 16);
+	}
+
+	@Override
+	public int compareTo(MinimalAttractionValue other) {
+		int cmp = Integer.compare(this.query, other.query);
+		return (cmp != 0) ? cmp : Integer.compare(this.hit, other.hit);
 	}
 
 	/**

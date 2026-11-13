@@ -101,7 +101,7 @@ public class ClusterData {
 	public float[][] movements = null;
 	public float[][] posarrtmp = null;
 	public int[][] drawarrtmp = null;
-	public ArrayList<ArrayList<int[]>> draworder = null;
+	public int[][] draworder = null;
 	public static int dimensions = 3; // TODO: use this field in the GUI too, currently GUI uses the button state
 	public int elements = -1;
 	/**
@@ -226,7 +226,7 @@ public class ClusterData {
 	 * Resets the draw order so that it will be recomputed the next time it is used. 
 	 */
 	public void resetDrawOrder() {
-		draworder = new ArrayList<ArrayList<int[]>>();
+		draworder = null;
 	}
 
 	public int getTotalNumberOfConnections() {
@@ -236,9 +236,8 @@ public class ClusterData {
 		}
 
 		// attvals mode data
-		if (attractionValues == null) {
+		if (attractionValues != null) {
 			return attractionValues.length;
-
 		}
 
 		// no data
@@ -333,33 +332,9 @@ public class ClusterData {
 		String inline;
 		int expected_sequences = -1;
 		int current_line = 0;
-		int hspCount = 0;
+		int hspCount = (int) Math.min(1 << 24, Math.max(1024L, infile.length() / 24L));
 
 		BufferedReader buffered_file_handle = new BufferedReader(new FileReader(infile), 65536);
-
-		try {
-			System.out.println("Count HSPs in '" + infile.getAbsolutePath() + "'");
-			while ((inline = buffered_file_handle.readLine()) != null) {
-				if (inline.equalsIgnoreCase("<hsp>")) {
-					while (((inline = buffered_file_handle.readLine()) != null) && (inline.equalsIgnoreCase("</hsp>") == false)) {
-						//skip empty lines
-						if(inline.length()==0){
-							continue;
-						}
-						hspCount++;
-					}//end while count HSPs
-				}
-			}//end while for going through file for counting HSPs
-			System.out.println("Counted " + hspCount + " HSPs");
-		} catch (IOException e) {
-			error_message = "IOError unable to read from " + infile.getAbsolutePath() + ":\n\t" + e.getMessage();
-			System.err.println(error_message);
-			throw new IOException(error_message);
-		} finally {
-			buffered_file_handle.close();
-		}
-
-		buffered_file_handle = new BufferedReader(new FileReader(infile), 65536);
 
 		try {
 			while ((inline = buffered_file_handle.readLine()) != null) {
@@ -558,6 +533,7 @@ public class ClusterData {
 		}
 
 		complexatt       = loaded_data.complexatt;
+		attvalsimple     = !loaded_data.complexatt;
 		maxmove          = loaded_data.maxmove;
 		pvalue_threshold = loaded_data.pval;
 		cooling          = loaded_data.cooling;
@@ -1231,10 +1207,11 @@ public class ClusterData {
 			BufferedReader inread = new BufferedReader(new FileReader(input_filename));
 			String firstline = inread.readLine();
 			inread.close();
-			if (firstline.startsWith("<ids>")) {
+			if (firstline != null && firstline.startsWith("<ids>")) {
 				// I want to read cluster data not group data
 				System.out.println("reading cluster data");
 				append_clusters_from_file(input_filename);
+				return;
 			}else{
 				// else do the usual read
 				System.out.println("reading sequence group data");
@@ -1365,14 +1342,13 @@ public class ClusterData {
 									System.err.println("no name '" + tmpstr + "' found in current graph; skipping entry");
 								}
 							}
-							//elements = tmpvec_strings.size();
-							elements = tmpvec_integers.size();
-							mygroup.sequences = new int[elements];
-							for (int i = 0; i < elements; i++) {
+							int groupElements = tmpvec_integers.size();
+							mygroup.sequences = new int[groupElements];
+							for (int i = 0; i < groupElements; i++) {
 								mygroup.sequences[i] = ((Integer) tmpvec_integers.elementAt(i)).intValue();
 							}
-							if (elements > 0) {
-								//System.out.println("Adding group '"+mygroup.name+"' ("+seqgroupsvec.size()+") with elements '"+elements);
+							if (groupElements > 0) {
+								//System.out.println("Adding group '"+mygroup.name+"' ("+seqgroupsvec.size()+") with elements '"+groupElements);
 								seqgroupsvec.addElement(mygroup);
 							}else{
 								//System.out.println("group size = 0");
@@ -1459,15 +1435,25 @@ public class ClusterData {
 
 						} else {
 							tmparr = inline.split("\\s+", 2);
+							if (tmparr.length < 2) {
+								continue;
+							}
 							numberstring = tmparr[0];
 							namestring = tmparr[1];
-							int spaceidx = namestring.indexOf(" ", 1);
-							int quoteidx = namestring.indexOf("\"", 1);
-							if (spaceidx < quoteidx) {
-								namestring = namestring.substring(1, spaceidx);
+							int startIdx = namestring.startsWith("\"") ? 1 : 0;
+							int spaceidx = namestring.indexOf(" ", startIdx);
+							int quoteidx = namestring.indexOf("\"", startIdx);
+							int endIdx;
+							if (spaceidx >= startIdx && quoteidx >= startIdx) {
+								endIdx = Math.min(spaceidx, quoteidx);
+							} else if (quoteidx >= startIdx) {
+								endIdx = quoteidx;
+							} else if (spaceidx >= startIdx) {
+								endIdx = spaceidx;
 							} else {
-								namestring = namestring.substring(1, quoteidx);
+								endIdx = namestring.length();
 							}
+							namestring = namestring.substring(startIdx, endIdx);
 							if (mynamehash.containsKey(namestring)) {
 								clusternamehash.put(numberstring, mynamehash.get(namestring));
 							} else {
@@ -1852,7 +1838,8 @@ public class ClusterData {
 		}
 
 		int number_of_blasthits = blasthits.length;
-		HashMap<MinimalAttractionValue, MinimalAttractionValue> myhash = new HashMap<MinimalAttractionValue, MinimalAttractionValue>(number_of_blasthits);
+		int initialCap = Math.min(number_of_blasthits, 65536);
+		HashMap<MinimalAttractionValue, MinimalAttractionValue> myhash = new HashMap<MinimalAttractionValue, MinimalAttractionValue>(initialCap);
 		float maxattval = 0;
 		maxvalfound = 0;// init to zero, is assigned value in getattvalsimple or mult
 		// NOTE: this is not necessarily a symmetrical array. compute all values
@@ -1862,50 +1849,51 @@ public class ClusterData {
 		// With minattval == 0.0f don't rescale
 		float minattval = this.rescalepvalues ? java.lang.Float.MAX_VALUE : 0.0f;
 
+		MinimalAttractionValue probe = new MinimalAttractionValue();
 		for (int i = 0; i < number_of_blasthits; i++) {
-			MinimalAttractionValue curratt = new MinimalAttractionValue(blasthits[i].query, blasthits[i].hit);
-			if (myhash.containsKey(curratt)) {
-				curratt = myhash.get(curratt);
-				if (curratt.att != -1) { // Otherwise keep the -1
-					float newatt;
-					if (attvalsimple) {
-						newatt = ClusterMethods.computeSimpleAttractionValue(blasthits[i].val, this);
-					}
-					else {
-						newatt = ClusterMethods.computeComplexAttractionValue(blasthits[i].val, this);
-					}
+			MinimalHsp hsp = blasthits[i];
+			int q = hsp.query;
+			int h = hsp.hit;
+			int u = (q < h) ? q : h;
+			int v = (q < h) ? h : q;
+			probe.setEndpoints(u, v);
 
+			MinimalAttractionValue curratt = myhash.isEmpty() ? null : myhash.get(probe);
+			if (curratt != null) {
+				if (curratt.att != -1) { // Otherwise keep the -1
+					float newatt = attvalsimple
+							? ClusterMethods.computeSimpleAttractionValue(hsp.val, this)
+							: ClusterMethods.computeComplexAttractionValue(hsp.val, this);
 					if (newatt == -1) {
 						curratt.att = -1;
 					} else {
 						// Average the two attraction values
-						curratt.att += newatt;
-						curratt.att /= 2;
+						curratt.att = (curratt.att + newatt) * 0.5f;
 					}
 				}
 			} else {
-				// If I've never encountered this query-hit pair before
-				if (attvalsimple) {
-					curratt.att = ClusterMethods.computeSimpleAttractionValue(blasthits[i].val, this);
+				float newatt = attvalsimple
+						? ClusterMethods.computeSimpleAttractionValue(hsp.val, this)
+						: ClusterMethods.computeComplexAttractionValue(hsp.val, this);
+				if (newatt != 0) {
+					MinimalAttractionValue entry = new MinimalAttractionValue(u, v, newatt);
+					myhash.put(entry, entry);
 				}
-				else {
-					curratt.att = ClusterMethods.computeComplexAttractionValue(blasthits[i].val, this);
-				}
-
-				if (curratt.att != 0) {
-					myhash.put(curratt, curratt);
-				}
-			}
-			if (curratt.att > maxattval) {
-				maxattval = curratt.att;
-			}
-			if ((curratt.att > 0) && (curratt.att < minattval)) {
-				minattval = curratt.att;
 			}
 		}
 
 		attractionValues = myhash.values().toArray(new MinimalAttractionValue[0]);
 		myhash = null; // Not needed anymore, so the garbage collector can collect it
+
+		for (int i = 0; i < attractionValues.length; i++) {
+			float att = attractionValues[i].att;
+			if (att > maxattval) {
+				maxattval = att;
+			}
+			if ((att > 0) && (att < minattval)) {
+				minattval = att;
+			}
+		}
 
 		// This reflects the situation before merging the two
 		// diverging copies of the code. However, the if-statement
@@ -2035,7 +2023,7 @@ public class ClusterData {
 	 *             if index > (number of existing SequenceGroups - 1)
 	 */
 	public void remove_group(int index) throws IndexOutOfBoundsException {
-		if (index > seqgroupsvec.size()) {
+		if (index < 0 || index >= seqgroupsvec.size()) {
 			throw new IndexOutOfBoundsException("SequenceGroup with index " + index + " cannot be removed as only "
 					+ seqgroupsvec.size() + " groups exist.");
 		}

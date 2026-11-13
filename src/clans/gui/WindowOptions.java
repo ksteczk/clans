@@ -97,7 +97,7 @@ public class WindowOptions extends javax.swing.JFrame {
         attpowlabel.setText("Attract exponent (int)");
         settingpanel.add(attpowlabel);
 
-        attvalpowtextfield.setText("2");
+        attvalpowtextfield.setText("1");
         attvalpowtextfield.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
             	standardActionPerformed(evt);
@@ -110,7 +110,7 @@ public class WindowOptions extends javax.swing.JFrame {
         repvallabel.setToolTipText("How is the repulsion value calculated (value=multiplier, exp=2 scales with 1/distance**2)");
         settingpanel.add(repvallabel);
 
-        repfield.setText("5");
+        repfield.setText("0.5");
         repfield.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
             	standardActionPerformed(evt);

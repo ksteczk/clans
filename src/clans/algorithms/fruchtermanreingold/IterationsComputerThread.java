@@ -70,7 +70,27 @@ public class IterationsComputerThread extends java.lang.Thread {
 				}
 			}
 
-			ClusterMethods.iterateOneRound(data, optimizeOnlySelectedSequences);
+			boolean gpuRequested = (data.frEngine != null)
+					? data.frEngine.isUseGpu()
+					: FruchtermanReingoldEngine.useGpuDefault;
+			int skip = Math.max(1, host.getSkipRounds());
+			if (gpuRequested && skip > 1 && !(host.getDetailLevel() == 0 && data.save_intermediate_results)) {
+				int batch = skip;
+				if (data.hasRoundsLimit()) {
+					int remaining = data.getRoundsLimit() - data.roundsCompleted;
+					if (remaining < batch) {
+						batch = Math.max(1, remaining);
+					}
+				}
+				// Remember that data.rounds and data.roundsCompleted were already incremented by 1 at top of loop
+				data.rounds--;
+				ClusterMethods.iterateRounds(data, batch, optimizeOnlySelectedSequences);
+				if (data.hasRoundsLimit() && batch > 1) {
+					data.roundsCompleted += (batch - 1);
+				}
+			} else {
+				ClusterMethods.iterateOneRound(data, optimizeOnlySelectedSequences);
+			}
 
 			if (host.getDetailLevel() == 0 && data.save_intermediate_results) {
 				try {

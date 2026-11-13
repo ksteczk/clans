@@ -22,6 +22,10 @@ public interface IterationHost {
 
     int getDetailLevel();
 
+    default int getSkipRounds() {
+        return 1;
+    }
+
     void onRoundCompleted(int round, double currcool, float tmpcool, boolean nographics);
 
     void onAbsoluteZeroReached();

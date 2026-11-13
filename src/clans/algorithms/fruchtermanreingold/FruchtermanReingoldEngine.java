@@ -273,7 +273,7 @@ public final class FruchtermanReingoldEngine {
         final int cpu = Math.max(1, data.cpu);
 
         if (moveOnlySelected) {
-            computeSelectedOnly(data, n, is2d, minattract, repvalpow, repfactor, attvalpow, attfactor, maxmove, weights);
+            computeSelectedOnly(data, n, cpu, is2d, minattract, repvalpow, repfactor, attvalpow, attfactor, maxmove, weights);
         } else if (cpu == 1) {
             computeSingleCpuAll(n, is2d, minattract, repvalpow, repfactor, attvalpow, attfactor, maxmove, weights);
         } else {
@@ -1294,16 +1294,12 @@ public final class FruchtermanReingoldEngine {
         }
     }
 
-    private void computeSelectedOnly(ClusterData data, int n, boolean is2d, double minattract, int repvalpow,
+    private void computeSelectedOnly(ClusterData data, int n, int cpu, boolean is2d, double minattract, int repvalpow,
             float repfactor, int attvalpow, float attfactor, float maxmove, float[] weights) {
 
         final int[] sel = data.selectedSequencesIndicesStableCopy;
         if (sel == null || sel.length == 0) {
             return;
-        }
-        Arrays.fill(selectedMask, 0, n, false);
-        for (int k = 0; k < sel.length; k++) {
-            selectedMask[sel[k]] = true;
         }
 
         final float[] px = this.posX;
@@ -1312,101 +1308,48 @@ public final class FruchtermanReingoldEngine {
         final float[] mx = this.moveX;
         final float[] my = this.moveY;
         final float[] mz = this.moveZ;
-        final Random rand = ClusterMethods.rand;
+        final int[] head = this.adjHead;
+        final int[] peer = this.adjPeer;
+        final float[] att = this.adjAtt;
 
-        for (int k = sel.length - 1; k >= 0; k--) {
-            int i = sel[k];
-            double xi = px[i];
-            double yi = py[i];
-            double zi = pz[i];
-            float w1 = (weights != null) ? weights[i] : 1.0f;
-            double ax = -xi * minattract * w1;
-            double ay = -yi * minattract * w1;
-            double az = is2d ? 0.0 : (-zi * minattract * w1);
+        final int selLen = sel.length;
+        final int effectiveCpu = Math.min(Math.max(1, cpu), selLen);
 
-            for (int j = n - 1; j >= 0; j--) {
-                if (j == i) continue;
-                double dx = px[j] - xi;
-                double dy = py[j] - yi;
-                double dz = pz[j] - zi;
-                double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                float w2 = (weights != null) ? weights[j] : 1.0f;
-                if (dist == 0.0) {
-                    ax += repfactor * (rand.nextDouble() - 0.5) * 0.001 * w2;
-                    ay += repfactor * (rand.nextDouble() - 0.5) * 0.001 * w2;
-                    if (!is2d) {
-                        az += repfactor * (rand.nextDouble() - 0.5) * 0.001 * w2;
+        if (effectiveCpu > 1 && selLen >= 4) {
+            PersistentPool pool = getPool(effectiveCpu);
+            pool.execute((workerId, totalWorkers) -> {
+                int chunk = selLen / totalWorkers;
+                int kStart = workerId * chunk;
+                int kEnd = (workerId == totalWorkers - 1) ? selLen : (kStart + chunk);
+                if (weights == null) {
+                    for (int k = kStart; k < kEnd; k++) {
+                        int i = sel[k];
+                        computeSliceUnweighted(i, i + 1, n, is2d, minattract, repvalpow, repfactor,
+                                attvalpow, attfactor, maxmove, px, py, pz, mx, my, mz, head, peer, att);
                     }
                 } else {
-                    double totalmove = repfactor / Math.pow(dist, repvalpow);
-                    ax += (-dx / dist) * totalmove * w2;
-                    ay += (-dy / dist) * totalmove * w2;
-                    if (!is2d) {
-                        az += (-dz / dist) * totalmove * w2;
+                    for (int k = kStart; k < kEnd; k++) {
+                        int i = sel[k];
+                        computeSliceWeighted(i, i + 1, n, is2d, minattract, repvalpow, repfactor,
+                                attvalpow, attfactor, maxmove, weights, px, py, pz, mx, my, mz, head, peer, att);
                     }
                 }
-            }
-            mx[i] += (float) ax;
-            my[i] += (float) ay;
-            if (!is2d) {
-                mz[i] += (float) az;
-            }
+            });
+            return;
         }
 
-        final int len = edgeCount;
-        final int[] qs = this.attQuery;
-        final int[] hs = this.attHit;
-        final float[] vals = this.attVal;
-
-        for (int e = len - 1; e >= 0; e--) {
-            int q = qs[e];
-            int h = hs[e];
-            boolean qSel = selectedMask[q];
-            boolean hSel = selectedMask[h];
-            if (!qSel && !hSel) continue;
-
-            double dx = px[h] - px[q];
-            double dy = py[h] - py[q];
-            double dz = pz[h] - pz[q];
-            double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (dist == 0.0) continue;
-            double a = vals[e];
-            double totalmove = a * attfactor * Math.pow(dist, attvalpow);
-            if (a < 0.0) totalmove = -1.0 / totalmove;
-            double fx = (dx / dist) * totalmove;
-            double fy = (dy / dist) * totalmove;
-            double fz = (dz / dist) * totalmove;
-
-            float w1 = (weights != null) ? weights[q] : 1.0f;
-            float w2 = (weights != null) ? weights[h] : 1.0f;
-            if (qSel) {
-                mx[q] += (float) (fx * w2);
-                my[q] += (float) (fy * w2);
-                if (!is2d) mz[q] += (float) (fz * w2);
+        if (weights == null) {
+            for (int k = 0; k < selLen; k++) {
+                int i = sel[k];
+                computeSliceUnweighted(i, i + 1, n, is2d, minattract, repvalpow, repfactor,
+                        attvalpow, attfactor, maxmove, px, py, pz, mx, my, mz, head, peer, att);
             }
-            if (hSel) {
-                mx[h] -= (float) (fx * w1);
-                my[h] -= (float) (fy * w1);
-                if (!is2d) mz[h] -= (float) (fz * w1);
+        } else {
+            for (int k = 0; k < selLen; k++) {
+                int i = sel[k];
+                computeSliceWeighted(i, i + 1, n, is2d, minattract, repvalpow, repfactor,
+                        attvalpow, attfactor, maxmove, weights, px, py, pz, mx, my, mz, head, peer, att);
             }
-        }
-
-        final double invN = 1.0 / n;
-        for (int k = sel.length - 1; k >= 0; k--) {
-            int i = sel[k];
-            double vx = mx[i] * invN;
-            double vy = my[i] * invN;
-            double vz = is2d ? 0.0 : (mz[i] * invN);
-            double d = Math.sqrt(vx * vx + vy * vy + vz * vz);
-            if (d > maxmove) {
-                double s = maxmove / d;
-                vx *= s;
-                vy *= s;
-                vz *= s;
-            }
-            mx[i] = (float) vx;
-            my[i] = (float) vy;
-            mz[i] = is2d ? 0.0f : (float) vz;
         }
     }
 

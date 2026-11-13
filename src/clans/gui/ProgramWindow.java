@@ -254,6 +254,11 @@ public class ProgramWindow extends javax.swing.JFrame {
 			}
 
 			@Override
+			public int getSkipRounds() {
+				return Math.max(1, skiprounds);
+			}
+
+			@Override
 			public void onRoundCompleted(int round, double currcool, float tmpcool, boolean nographics) {
 				long now = System.nanoTime();
 				boolean wantRepaint = !nographics && (round % Math.max(1, skiprounds) == 0);

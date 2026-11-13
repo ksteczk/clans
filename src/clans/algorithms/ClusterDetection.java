@@ -407,34 +407,59 @@ public class ClusterDetection {
 	// --------------------------------------------------------------------------
 	static void singlelinkage(MinimalAttractionValue[] attvals, Vector<SequenceCluster> retvec,
 			int minseqnum, int seqnum) {
-		// get all sequences connected via single linkage
+		// Build CSR undirected adjacency in O(N + E) and traverse components iteratively in O(N + E)
 		int[] groupvals = new int[seqnum];
+		java.util.Arrays.fill(groupvals, -1);
+		int attnum = (attvals != null) ? attvals.length : 0;
+
+		int[] deg = new int[seqnum];
+		for (int i = 0; i < attnum; i++) {
+			int q = attvals[i].query;
+			int h = attvals[i].hit;
+			if (q >= 0 && q < seqnum && h >= 0 && h < seqnum && q != h) {
+				deg[q]++;
+				deg[h]++;
+			}
+		}
+		int[] head = new int[seqnum + 1];
 		for (int i = 0; i < seqnum; i++) {
-			groupvals[i] = -1;
-		}// end for i
-		boolean foundnew = true;
+			head[i + 1] = head[i] + deg[i];
+		}
+		int[] peer = new int[head[seqnum]];
+		int[] cur = head.clone();
+		for (int i = 0; i < attnum; i++) {
+			int q = attvals[i].query;
+			int h = attvals[i].hit;
+			if (q >= 0 && q < seqnum && h >= 0 && h < seqnum && q != h) {
+				peer[cur[q]++] = h;
+				peer[cur[h]++] = q;
+			}
+		}
+
+		int[] queue = new int[seqnum];
 		int counter = 0;
-		int attnum = attvals.length;
-		while (foundnew) {
-			// counter++;
-			foundnew = false;
-			int newnum = -1;
-			for (int i = 0; i < seqnum; i++) {
-				if (groupvals[i] == -1) {
-					newnum = i;
-					foundnew = true;
-					break;
+		for (int start = 0; start < seqnum; start++) {
+			if (groupvals[start] != -1) {
+				continue;
+			}
+			System.out.print(".");
+			groupvals[start] = counter;
+			int qHead = 0;
+			int qTail = 0;
+			queue[qTail++] = start;
+			while (qHead < qTail) {
+				int u = queue[qHead++];
+				for (int e = head[u], end = head[u + 1]; e < end; e++) {
+					int v = peer[e];
+					if (groupvals[v] == -1) {
+						groupvals[v] = counter;
+						queue[qTail++] = v;
+					}
 				}
-			}// end for i
-			if (newnum > -1) {
-				System.out.print(".");
-				tracesingle(attvals, seqnum, groupvals, counter, newnum, attnum);	// trace
-																					// the
-																					// single
-																					// linkages
-				counter++;
-			}// end if newnum>-1
-		}// end while foundnew
+			}
+			counter++;
+		}
+
 		SequenceCluster[] clusterarr = new SequenceCluster[counter];
 		for (int i = 0; i < counter; i++) {
 			clusterarr[i] = new SequenceCluster();
@@ -459,21 +484,24 @@ public class ClusterDetection {
 	// --------------------------------------------------------------------------
 	static void tracesingle(MinimalAttractionValue[] attvals, int seqnum, int[] groupvals,
 			int counter, int newnum, int attnum) {
-		// assign all single linked sequences the same counter value in
-		// groupvals.
+		// Iterative BFS fallback to avoid StackOverflowError
+		int[] queue = new int[seqnum];
+		int qHead = 0;
+		int qTail = 0;
 		groupvals[newnum] = counter;
-		for (int i = 0; i < attnum; i++) {
-			if ((attvals[i].query == newnum)
-					&& (groupvals[attvals[i].hit] != counter)) {
-				tracesingle(attvals, seqnum, groupvals, counter,
-						attvals[i].hit, attnum);
-			} else if ((attvals[i].hit == newnum)
-					&& (groupvals[attvals[i].query] != counter)) {
-				tracesingle(attvals, seqnum, groupvals, counter,
-						attvals[i].query, attnum);
+		queue[qTail++] = newnum;
+		while (qHead < qTail) {
+			int curr = queue[qHead++];
+			for (int i = 0; i < attnum; i++) {
+				if ((attvals[i].query == curr) && (groupvals[attvals[i].hit] != counter)) {
+					groupvals[attvals[i].hit] = counter;
+					queue[qTail++] = attvals[i].hit;
+				} else if ((attvals[i].hit == curr) && (groupvals[attvals[i].query] != counter)) {
+					groupvals[attvals[i].query] = counter;
+					queue[qTail++] = attvals[i].query;
+				}
 			}
-		}// end for i
-		return;
+		}
 	}// end tracesingle
 
 	// --------------------------------------------------------------------------
@@ -808,7 +836,9 @@ public class ClusterDetection {
 			// Note this is the number of maximum possible attraction values in matrix.
 			// Identity is not considered and those attraction values that are not in the attractionValues
 			// Vector would be set to zero if they were in.
-			this.avgAttraction = sumVal / (float) (((this.seqNum * (this.seqNum - 1)) / 2) - skipped);
+			long totalPairs = ((long) this.seqNum * (this.seqNum - 1)) / 2L;
+			long denom = totalPairs - skipped;
+			this.avgAttraction = (denom > 0) ? (float) (sumVal / (double) denom) : 0.0f;
 		}// end getAverageAttraction
 
 		// --------------------------------------------------------------------------
@@ -816,12 +846,12 @@ public class ClusterDetection {
 			// Get the variance of the attraction values for this cluster.
 
 			int attNum = this.attractionValues.length;
-			float sumVal = 0;
+			double sumVal = 0;
 			int skipped = 0;
 			for (int i = 0; i < attNum; i++) {
 				if (this.attractionValues[i].att >= 0) {
 					float tmpVal = this.attractionValues[i].att - this.avgAttraction;
-					sumVal += java.lang.Math.sqrt(tmpVal * tmpVal);
+					sumVal += Math.abs(tmpVal);
 				} else {
 					skipped++;
 				}
@@ -830,10 +860,11 @@ public class ClusterDetection {
 			// Note this is the number of maximum possible attraction values in the matrix.
 			// Identity is not considered and those attraction values that are not in the attractionValues
 			// Vector would be set to zero if they were in.
-			int numValuesSkippedOrNoData = ((this.seqNum * (this.seqNum - 1)) / 2) - (attNum - skipped);
-			sumVal += numValuesSkippedOrNoData * java.lang.Math.sqrt(this.avgAttraction * this.avgAttraction);
+			long totalPairs = ((long) this.seqNum * (this.seqNum - 1)) / 2L;
+			long numValuesSkippedOrNoData = totalPairs - (attNum - skipped);
+			sumVal += (double) numValuesSkippedOrNoData * Math.abs(this.avgAttraction);
 
-			this.attractionVar = sumVal / (float) ((this.seqNum * (this.seqNum - 1)) / 2);
+			this.attractionVar = (totalPairs > 0) ? (float) (sumVal / (double) totalPairs) : 0.0f;
 		}// end getAttractionVariance
 
 		private void runThreads(MaxAttraction[] threads, HashMap<Integer, Integer> remaining2Index, float[] sumVals) {
@@ -1025,7 +1056,7 @@ public class ClusterDetection {
 			elements[i].index = i;
 		}// end for i
 		MinimalAttractionValue tmpdat;
-		float avgval = 0;
+		double avgval = 0;
 		for (int i = attvals.length; --i >= 0;) {
 			tmpdat = attvals[i];
 			if (elements[tmpdat.hit].links == null) {
@@ -1033,17 +1064,25 @@ public class ClusterDetection {
 				elements[tmpdat.hit].weights = new ArrayList<Float>();
 			}
 			elements[tmpdat.hit].links.add(elements[tmpdat.query]);
-			elements[tmpdat.hit].weights.add(new Float(tmpdat.att));
+			elements[tmpdat.hit].weights.add(Float.valueOf(tmpdat.att));
+			if (tmpdat.query != tmpdat.hit) {
+				if (elements[tmpdat.query].links == null) {
+					elements[tmpdat.query].links = new ArrayList<element>();
+					elements[tmpdat.query].weights = new ArrayList<Float>();
+				}
+				elements[tmpdat.query].links.add(elements[tmpdat.hit]);
+				elements[tmpdat.query].weights.add(Float.valueOf(tmpdat.att));
+			}
 			avgval += tmpdat.att;
 		}// end for i
 			// now I have the thing in an arraylist of element objects with
-			// directional links
+			// symmetrical links
 		if (dooffset) {
 			// if I want to offset the values by their average value or the
 			// global average value
 			if (globalaverage) {
-				avgval /= (seqnum * seqnum);
-			} else {
+				avgval /= ((double) seqnum * (double) seqnum);
+			} else if (attvals.length > 0) {
 				// only divide by the actual number of entries
 				avgval /= attvals.length;
 			}
@@ -1054,8 +1093,8 @@ public class ClusterDetection {
 				myelem = elements[i];
 				if (myelem.weights != null) {
 					for (int j = myelem.weights.size(); --j >= 0;) {
-						myelem.weights.set(j, new Float(myelem.weights.get(j)
-								.floatValue() - avgval));
+						myelem.weights.set(j, Float.valueOf((float) (myelem.weights.get(j)
+								.floatValue() - avgval)));
 					}// end for i
 				}
 			}// end for i
@@ -1086,17 +1125,16 @@ public class ClusterDetection {
 
 		for (int i = 0; i < clusters.length; i++) {
 			tmp = clusters[i];
+			if (tmp.size() < minseqnum) {
+				break;
+			}
 			currcluster = new SequenceCluster();
-			System.out.println(i);
 			currcluster.name = "Cluster " + i;
 			currcluster.members = new int[tmp.size()];
-			// System.out.println("finalizing cluster "+i+" elements="+tmp.size());
-			if (tmp.size() >= minseqnum) {
-				for (int j = tmp.size(); --j >= 0;) {
-					currcluster.members[j] = tmp.get(j).index;
-				}// end for j
-				returnClusters.add(currcluster);
-			}
+			for (int j = tmp.size(); --j >= 0;) {
+				currcluster.members[j] = tmp.get(j).index;
+			}// end for j
+			returnClusters.add(currcluster);
 		}// end for i
 		System.out.println("Done network based clustering");
 		return returnClusters;

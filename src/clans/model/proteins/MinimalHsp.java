@@ -1,10 +1,12 @@
 package clans.model.proteins;
 
-public class MinimalHsp {
+public class MinimalHsp implements Comparable<MinimalHsp> {
+
+	private static final double[] EMPTY_VALS = new double[0];
 
 	public final int query;
 	public final int hit;
-	public double[] val = new double[0];
+	public double[] val = EMPTY_VALS;
 
 	/**
 	 * 
@@ -64,15 +66,19 @@ public class MinimalHsp {
 	}
 
 	/**
-	 * Only depends on query and hit
+	 * Only depends on query and hit. Uses golden-ratio mixing to avoid
+	 * diagonal collisions on (query, hit) index grids.
 	 */
 	@Override
 	public int hashCode() {
-		final int prime = 31;
-		int result = 1;
-		result = prime * result + query;
-		result = prime * result + hit;
-		return result;
+		int h = query * 0x9E3779B9 ^ hit;
+		return h ^ (h >>> 16);
+	}
+
+	@Override
+	public int compareTo(MinimalHsp other) {
+		int cmp = Integer.compare(this.query, other.query);
+		return (cmp != 0) ? cmp : Integer.compare(this.hit, other.hit);
 	}
 
 	/**

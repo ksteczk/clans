@@ -499,41 +499,53 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 			// same as for boxdata
 			tposarrtmp[i][0] = (float) (data.myrotmtx[0][0] * px + data.myrotmtx[0][1] * py + data.myrotmtx[0][2] * pz);
 			tposarrtmp[i][1] = (float) (data.myrotmtx[1][0] * px + data.myrotmtx[1][1] * py + data.myrotmtx[1][2] * pz);
-			data.drawarrtmp[i][0] = (int) tposarrtmp[i][0];
-			data.drawarrtmp[i][1] = (int) tposarrtmp[i][1];
 		}
 		
-		// we can use the same code for zoom-on-selected and normal display if we set considered_sequences to the range
-		// 0..<data.elements> in the normal case
-		int[] considered_sequences;
-		if (parent.isZoomingOnSelectedSequences() && (parent.getNumberOfSelectedSequences() > 1)) {
-			considered_sequences = data.selectedSequencesIndices;
-
-		} else {
-			considered_sequences = new int[data.elements];
-			for (int i = 0; i < considered_sequences.length; i++) {
-				considered_sequences[i] = i;
-			}
-		}
-		if (considered_sequences.length == 0) {
+		if (data.elements <= 0) {
 			return;
 		}
-		
-		// determine the X and Y range we need to consider
-		maxX = tposarrtmp[considered_sequences[0]][0];
-		maxY = tposarrtmp[considered_sequences[0]][1];
-		minX = maxX;
-		minY = maxY;
-		for (int i = considered_sequences.length; --i >= 0;) {
-			if (maxX < tposarrtmp[considered_sequences[i]][0]) {
-				maxX = tposarrtmp[considered_sequences[i]][0];
-			} else if (minX > tposarrtmp[considered_sequences[i]][0]) {
-				minX = tposarrtmp[considered_sequences[i]][0];
+		if (parent.isZoomingOnSelectedSequences() && (parent.getNumberOfSelectedSequences() > 1)) {
+			int[] considered_sequences = data.selectedSequencesIndices;
+			if (considered_sequences.length == 0) {
+				return;
 			}
-			if (maxY < tposarrtmp[considered_sequences[i]][1]) {
-				maxY = tposarrtmp[considered_sequences[i]][1];
-			} else if (minY > tposarrtmp[considered_sequences[i]][1]) {
-				minY = tposarrtmp[considered_sequences[i]][1];
+			maxX = tposarrtmp[considered_sequences[0]][0];
+			maxY = tposarrtmp[considered_sequences[0]][1];
+			minX = maxX;
+			minY = maxY;
+			for (int i = considered_sequences.length; --i >= 0;) {
+				int idx = considered_sequences[i];
+				float x = tposarrtmp[idx][0];
+				float y = tposarrtmp[idx][1];
+				if (maxX < x) {
+					maxX = x;
+				} else if (minX > x) {
+					minX = x;
+				}
+				if (maxY < y) {
+					maxY = y;
+				} else if (minY > y) {
+					minY = y;
+				}
+			}
+		} else {
+			maxX = tposarrtmp[0][0];
+			maxY = tposarrtmp[0][1];
+			minX = maxX;
+			minY = maxY;
+			for (int i = data.elements; --i >= 0;) {
+				float x = tposarrtmp[i][0];
+				float y = tposarrtmp[i][1];
+				if (maxX < x) {
+					maxX = x;
+				} else if (minX > x) {
+					minX = x;
+				}
+				if (maxY < y) {
+					maxY = y;
+				} else if (minY > y) {
+					minY = y;
+				}
 			}
 		}
 		
@@ -665,21 +677,19 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 	 */
 	private void drawConnections(Graphics g) {
 		// color the lines by their blast P-value
-		int j;
-		int[] currdraw;
-		int vecsize;
-		if (data.draworder == null || data.draworder.size() < 1) {
+		if (data.draworder == null || data.draworder.length < 1) {
 			data.draworder = getLineDrawOrder(data.attractionValues, colornum);
 		}
+		int[][] drawArr = data.drawarrtmp;
 		for (int i = 0; i < colornum; i++) {
-			vecsize = data.draworder.get(i).size();
+			int[] bucket = data.draworder[i];
 			g.setColor(data.colorarr[i]);
 			g.drawString("-", (5 + i) * fontwidth - xTranslate, fontsize - yTranslate);
-			// draw all the vector elements
-			for (j = vecsize; --j >= 0;) {
-				currdraw = data.draworder.get(i).get(j);
-				g.drawLine(data.drawarrtmp[currdraw[0]][0], data.drawarrtmp[currdraw[0]][1],
-						data.drawarrtmp[currdraw[1]][0], data.drawarrtmp[currdraw[1]][1]);
+			// draw all the packed endpoint pairs in reverse order (matching legacy draw order)
+			for (int j = bucket.length - 2; j >= 0; j -= 2) {
+				int u = bucket[j];
+				int v = bucket[j + 1];
+				g.drawLine(drawArr[u][0], drawArr[u][1], drawArr[v][0], drawArr[v][1]);
 			}
 		}
 		g.setColor(mainColor);
@@ -699,21 +709,22 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 		HashMap<MinimalAttractionValue, MinimalAttractionValue> frustration =
 		    getfrustration(data.attractionValues, data.posarr);
 
-		if (data.draworder == null || data.draworder.size() < 1) {
+		if (data.draworder == null || data.draworder.length < 1) {
 			// draw the lines in the same order as before
 			data.draworder = getLineDrawOrder(data.attractionValues, colornum);
 		}
 
+		MinimalAttractionValue probe = new MinimalAttractionValue();
 		for (int i = 0; i < colornum; i++) {
+			int[] bucket = data.draworder[i];
+			// draw all the packed endpoint pairs
+			for (int j = 0; j < bucket.length; j += 2) {
+				int u = bucket[j];
+				int v = bucket[j + 1];
+				probe.setEndpoints(Math.min(u, v), Math.max(u, v));
 
-			// draw all the vector elements
-			for (int j = 0; j < data.draworder.get(i).size(); j++) {
-				int[] tmparr = (int[]) data.draworder.get(i).get(j);
-				MinimalAttractionValue key = new MinimalAttractionValue(tmparr[0], tmparr[1]);
-
-				if (frustration.containsKey(key)) {
-					MinimalAttractionValue currfrust = frustration.get(key);
-
+				MinimalAttractionValue currfrust = frustration.get(probe);
+				if (currfrust != null) {
 					if (currfrust.att > 0) {
 						// then the coloring should be in blue(i.e. too short for attval)
 						g.setColor(new Color((1 - currfrust.att), (1 - currfrust.att), 1));
@@ -726,7 +737,7 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 							data.drawarrtmp[currfrust.hit][0], data.drawarrtmp[currfrust.hit][1]);
 				
 				} else {
-					System.err.println("no value for frustration key '" + key.hit + "_" + key.query + "'");
+					System.err.println("no value for frustration key '" + probe.hit + "_" + probe.query + "'");
 				}
 			}
 		}
@@ -1040,37 +1051,62 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 	 * @param colornum
 	 * @return
 	 */
-	private ArrayList<ArrayList<int[]>> getLineDrawOrder(MinimalAttractionValue[] myattvals, int colornum) {
-
-		ArrayList<ArrayList<int[]>> retarr = new ArrayList<ArrayList<int[]>>();
-		for (int i = 0; i < colornum; i++) {
-			retarr.add(new ArrayList<int[]>());
+	private int[][] getLineDrawOrder(MinimalAttractionValue[] myattvals, int colornum) {
+		int[][] retarr = new int[colornum][];
+		if (myattvals == null || myattvals.length == 0) {
+			for (int i = 0; i < colornum; i++) {
+				retarr[i] = new int[0];
+			}
+			return retarr;
 		}
-		int[] mydraw = new int[2];// connection between sequences i & j
 
 		float[] colorcutoffs = data.colorcutoffs;
+		int[] counts = new int[colornum];
 		for (int i = myattvals.length; --i >= 0;) {
-
-			if ((myattvals[i].att == 0) || (myattvals[i].att <= colorcutoffs[0])) {// if I am below the lowest to
-																					// draw
+			float att = myattvals[i].att;
+			if ((att == 0) || (att <= colorcutoffs[0])) {
 				continue;
 			}
-
-			for (int j = 0; j < 10; j++) {
+			for (int j = 0; j < 10 && j < colornum; j++) {
 				if (j < 9) {
-					if (myattvals[i].att <= colorcutoffs[j + 1]) { // from j to j + 1
-						mydraw = new int[2];
-						mydraw[0] = myattvals[i].query;
-						mydraw[1] = myattvals[i].hit;
-						retarr.get(j).add(mydraw);
+					if (att <= colorcutoffs[j + 1]) {
+						counts[j]++;
 						break;
 					}
-				} else { // j == 9
-					if (myattvals[i].att > colorcutoffs[j]) { // better than value at j
-						mydraw = new int[2];
-						mydraw[0] = myattvals[i].query;
-						mydraw[1] = myattvals[i].hit;
-						retarr.get(j).add(mydraw);
+				} else {
+					if (att > colorcutoffs[j]) {
+						counts[j]++;
+						break;
+					}
+				}
+			}
+		}
+
+		int[] writePos = new int[colornum];
+		for (int i = 0; i < colornum; i++) {
+			retarr[i] = new int[counts[i] * 2];
+		}
+
+		for (int i = myattvals.length; --i >= 0;) {
+			float att = myattvals[i].att;
+			if ((att == 0) || (att <= colorcutoffs[0])) {
+				continue;
+			}
+			for (int j = 0; j < 10 && j < colornum; j++) {
+				if (j < 9) {
+					if (att <= colorcutoffs[j + 1]) {
+						int p = writePos[j];
+						retarr[j][p] = myattvals[i].query;
+						retarr[j][p + 1] = myattvals[i].hit;
+						writePos[j] = p + 2;
+						break;
+					}
+				} else {
+					if (att > colorcutoffs[j]) {
+						int p = writePos[j];
+						retarr[j][p] = myattvals[i].query;
+						retarr[j][p + 1] = myattvals[i].hit;
+						writePos[j] = p + 2;
 						break;
 					}
 				}

@@ -424,7 +424,7 @@ public class Main {
 						}
 					}
 					if (!saveHeadlessDataset(blasthits, ClusterMethods.removeGapsFromSequences(sequences),
-							sequence_names, sequence_name_internal_mapping, initPos, 0.1f, pval, null, null,
+							sequence_names, sequence_name_internal_mapping, initPos, 0.01f, pval, null, null,
 							"done clustering input sequences")) {
 						return false;
 					}

@@ -593,6 +593,7 @@ Java_clans_algorithms_fruchtermanreingold_CudaFruchtermanReingold_nativeUploadGr
         return;
     }
     cudaError_t cErr = cudaMemcpyAsync(ctx->d_adjHead, hHead, (size_t)headLen * sizeof(int), cudaMemcpyHostToDevice, ctx->stream);
+    cudaStreamSynchronize(ctx->stream);
     env->ReleasePrimitiveArrayCritical(adjHeadArr, hHead, JNI_ABORT);
     if (!checkCuda(env, cErr, "upload d_adjHead")) return;
 
@@ -603,6 +604,7 @@ Java_clans_algorithms_fruchtermanreingold_CudaFruchtermanReingold_nativeUploadGr
             return;
         }
         cErr = cudaMemcpyAsync(ctx->d_adjPeer, hPeer, (size_t)dirEdges * sizeof(int), cudaMemcpyHostToDevice, ctx->stream);
+        cudaStreamSynchronize(ctx->stream);
         env->ReleasePrimitiveArrayCritical(adjPeerArr, hPeer, JNI_ABORT);
         if (!checkCuda(env, cErr, "upload d_adjPeer")) return;
 
@@ -612,6 +614,7 @@ Java_clans_algorithms_fruchtermanreingold_CudaFruchtermanReingold_nativeUploadGr
             return;
         }
         cErr = cudaMemcpyAsync(ctx->d_adjAtt, hAtt, (size_t)dirEdges * sizeof(float), cudaMemcpyHostToDevice, ctx->stream);
+        cudaStreamSynchronize(ctx->stream);
         env->ReleasePrimitiveArrayCritical(adjAttArr, hAtt, JNI_ABORT);
         if (!checkCuda(env, cErr, "upload d_adjAtt")) return;
     }
@@ -623,6 +626,7 @@ Java_clans_algorithms_fruchtermanreingold_CudaFruchtermanReingold_nativeUploadGr
             return;
         }
         cErr = cudaMemcpyAsync(ctx->d_weights, hWeights, (size_t)n * sizeof(float), cudaMemcpyHostToDevice, ctx->stream);
+        cudaStreamSynchronize(ctx->stream);
         env->ReleasePrimitiveArrayCritical(weightsArr, hWeights, JNI_ABORT);
         if (!checkCuda(env, cErr, "upload d_weights")) return;
     }
@@ -648,6 +652,7 @@ Java_clans_algorithms_fruchtermanreingold_CudaFruchtermanReingold_nativeUploadSt
             return false;
         }
         cudaError_t err = cudaMemcpyAsync(dPtr, hPtr, fBytes, cudaMemcpyHostToDevice, ctx->stream);
+        cudaStreamSynchronize(ctx->stream);
         env->ReleasePrimitiveArrayCritical(jArr, hPtr, JNI_ABORT);
         return checkCuda(env, err, name);
     };
@@ -669,6 +674,7 @@ Java_clans_algorithms_fruchtermanreingold_CudaFruchtermanReingold_nativeUploadSt
             return;
         }
         cudaError_t err = cudaMemcpyAsync(ctx->d_selected, hSel, (size_t)n, cudaMemcpyHostToDevice, ctx->stream);
+        cudaStreamSynchronize(ctx->stream);
         env->ReleasePrimitiveArrayCritical(selectedArr, hSel, JNI_ABORT);
         if (!checkCuda(env, err, "upload d_selected")) return;
     }

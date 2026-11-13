@@ -35,7 +35,7 @@ public class ClusterDataLoadHelper {
     public double currcool=1;
     public float attfactor=10;
     public int attvalpow=1;
-    public float repfactor=10;
+    public float repfactor=0.5f;
     public int repvalpow=1;
     public float dampening=0.2f;
     public float zoom=1;
@@ -465,7 +465,14 @@ public class ClusterDataLoadHelper {
         }
         weights = new float[expected_sequences];
         //now make a Hash that links the weights values to the sequence names
-        HashMap<String, Float> tmphash = new HashMap<String, Float>();
+        HashMap<String, Float> tmphash = new HashMap<String, Float>((int) (expected_sequences / 0.75f) + 1);
+        if (inaln != null) {
+            for (int i = 0; i < expected_sequences && i < inaln.length; i++) {
+                if (inaln[i] != null && inaln[i].name != null) {
+                    tmphash.put(inaln[i].name.trim(), 1.0f);
+                }
+            }
+        }
         //and now read the data
         while (((inline = buffered_file_handle.readLine()) != null) && (inline.equalsIgnoreCase("</weight>") == false)) {
             //skip empty lines
@@ -477,7 +484,7 @@ public class ClusterDataLoadHelper {
                 if (currname.length() > 0) {
                     if (tmphash.containsKey(currname)) {
                         try {
-                            tmphash.put(currname, new Float(Float.parseFloat(currseq.trim())));
+                            tmphash.put(currname, Float.valueOf(Float.parseFloat(currseq.trim())));
                         } catch (NumberFormatException ne) {
                             System.err.println("unable to parse number from '" + currseq + "'");
                             return false;
@@ -495,7 +502,7 @@ public class ClusterDataLoadHelper {
         if (currname.length() > 0) {
             if (tmphash.containsKey(currname)) {
                 try {
-                    tmphash.put(currname, new Float(Float.parseFloat(currseq.trim())));
+                    tmphash.put(currname, Float.valueOf(Float.parseFloat(currseq.trim())));
                 } catch (NumberFormatException ne) {
                     System.err.println("unable to parse number from '" + currseq + "'");
                     return false;
@@ -507,8 +514,11 @@ public class ClusterDataLoadHelper {
         //and now convert the tmphash data to a weights array
         //for that loop through the sequence names and assign the corresponding weights
         for (int i = 0; i < expected_sequences; i++) {
-            if (tmphash.containsKey(inaln[i].name)) {
-                weights[i] = ((Float) tmphash.get(inaln[i].name)).floatValue();
+            String key = (inaln != null && i < inaln.length && inaln[i] != null && inaln[i].name != null)
+                    ? inaln[i].name.trim()
+                    : null;
+            if (key != null && tmphash.containsKey(key)) {
+                weights[i] = tmphash.get(key).floatValue();
             } else {//default weight of 1
                 weights[i] = 1;
             }
@@ -605,7 +615,8 @@ public class ClusterDataLoadHelper {
 	 */
 	public boolean parse_hsp_block(BufferedReader buffered_file_handle, SwingWorker<Void, Integer> worker, int hspCount)
             throws IOException, CancellationException {
-        HashMap<MinimalHsp, MinimalHsp> hspHash = new HashMap<MinimalHsp, MinimalHsp>((int) (hspCount / 0.75) + 1, 0.75f);
+        int initialCap = (hspCount > 0) ? ((int) (hspCount / 0.75) + 1) : 65536;
+        HashMap<MinimalHsp, MinimalHsp> hspHash = new HashMap<MinimalHsp, MinimalHsp>(initialCap, 0.75f);
         String inline;
         int characters_for_round_number = 9;
         String format_for_round_number = "%" + characters_for_round_number + "s";
