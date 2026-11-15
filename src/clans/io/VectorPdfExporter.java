@@ -122,15 +122,18 @@ public final class VectorPdfExporter {
         double k = radius * KAPPA;
         setAlpha(fill.getAlpha() / 255.0);
         setFillColor(fill);
-        setStrokeColor(stroke);
-        setLineWidth(strokeWidth);
+        boolean hasStroke = stroke != null && strokeWidth > 0.0;
+        if (hasStroke) {
+            setStrokeColor(stroke);
+            setLineWidth(strokeWidth);
+        }
 
         appendCoordPair(cx + radius, py, " m\n");
         appendCubic(cx + radius, py + k, cx + k, py + radius, cx, py + radius);
         appendCubic(cx - k, py + radius, cx - radius, py + k, cx - radius, py);
         appendCubic(cx - radius, py - k, cx - k, py - radius, cx, py - radius);
         appendCubic(cx + k, py - radius, cx + radius, py - k, cx + radius, py);
-        stream.append("B\n");
+        stream.append(hasStroke ? "B\n" : "f\n");
     }
 
     private void appendCoordPair(double x, double y, String suffix) {
@@ -168,14 +171,17 @@ public final class VectorPdfExporter {
         flushLineBatch();
         setAlpha(fill.getAlpha() / 255.0);
         setFillColor(fill);
-        setStrokeColor(stroke);
-        setLineWidth(strokeWidth);
+        boolean hasStroke = stroke != null && strokeWidth > 0.0;
+        if (hasStroke) {
+            setStrokeColor(stroke);
+            setLineWidth(strokeWidth);
+        }
 
         appendCoordPair(xs[0], toPdfY(ys[0]), " m ");
         for (int i = 1; i < n; i++) {
             appendCoordPair(xs[i], toPdfY(ys[i]), " l ");
         }
-        stream.append("h B\n");
+        stream.append(hasStroke ? "h B\n" : "h f\n");
     }
 
     public void fillRect(double x, double y, double w, double h, Color fill) {

@@ -20,6 +20,7 @@ import java.io.IOException;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JColorChooser;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JFileChooser;
@@ -52,6 +53,9 @@ public class DialogGenerateImage extends JDialog {
     private JSpinner heightSpinner;
     private JCheckBox lockAspectCheckbox;
     private JSpinner symbolSizeSpinner;
+    private JSpinner outlineWidthSpinner;
+    private JButton outlineColorButton;
+    private Color outlineColor = ClusterImageRenderer.DEFAULT_OUTLINE_COLOR;
     private JSlider blacknessSlider;
     private JLabel blacknessValueLabel;
     private JCheckBox showConnectionsCheckbox;
@@ -183,6 +187,47 @@ public class DialogGenerateImage extends JDialog {
         gbc.gridx = 1;
         gbc.weightx = 1;
         form.add(symbolRow, gbc);
+        row++;
+
+        // Symbol outline thickness
+        final double autoOutline = ClusterImageRenderer.computeAutoOutlineWidth(autoSize);
+        gbc.gridx = 0;
+        gbc.gridy = row;
+        gbc.weightx = 0;
+        form.add(new JLabel("Outline width:"), gbc);
+        JPanel outlineRow = new JPanel(new BorderLayout(6, 0));
+        outlineWidthSpinner = new JSpinner(new SpinnerNumberModel(autoOutline, 0.0, 6.0, 0.25));
+        JButton autoOutlineBtn = new JButton("Auto");
+        autoOutlineBtn.setMargin(new Insets(2, 8, 2, 8));
+        autoOutlineBtn.addActionListener(e -> {
+            double currSym = ((Number) symbolSizeSpinner.getValue()).doubleValue();
+            outlineWidthSpinner.setValue(ClusterImageRenderer.computeAutoOutlineWidth(currSym));
+        });
+        outlineRow.add(outlineWidthSpinner, BorderLayout.CENTER);
+        outlineRow.add(autoOutlineBtn, BorderLayout.EAST);
+        gbc.gridx = 1;
+        gbc.weightx = 1;
+        form.add(outlineRow, gbc);
+        row++;
+
+        // Symbol outline color
+        gbc.gridx = 0;
+        gbc.gridy = row;
+        gbc.weightx = 0;
+        form.add(new JLabel("Outline color:"), gbc);
+        outlineColorButton = new JButton();
+        updateOutlineColorButton();
+        outlineColorButton.addActionListener(e -> {
+            Color chosen = JColorChooser.showDialog(DialogGenerateImage.this, "Choose Symbol Outline Color", outlineColor);
+            if (chosen != null) {
+                outlineColor = chosen;
+                updateOutlineColorButton();
+                schedulePreviewRefresh();
+            }
+        });
+        gbc.gridx = 1;
+        gbc.weightx = 1;
+        form.add(outlineColorButton, gbc);
         row++;
 
         // Connection blackness intensity slider
@@ -322,6 +367,7 @@ public class DialogGenerateImage extends JDialog {
         });
 
         symbolSizeSpinner.addChangeListener(e -> schedulePreviewRefresh());
+        outlineWidthSpinner.addChangeListener(e -> schedulePreviewRefresh());
         blacknessSlider.addChangeListener(e -> {
             blacknessValueLabel.setText(blacknessSlider.getValue() + "%");
             schedulePreviewRefresh();
@@ -338,6 +384,18 @@ public class DialogGenerateImage extends JDialog {
         });
     }
 
+    private void updateOutlineColorButton() {
+        if (outlineColorButton == null) {
+            return;
+        }
+        String hex = String.format("#%02X%02X%02X", outlineColor.getRed(), outlineColor.getGreen(), outlineColor.getBlue());
+        outlineColorButton.setText(hex);
+        outlineColorButton.setBackground(outlineColor);
+        double lum = 0.299 * outlineColor.getRed() + 0.587 * outlineColor.getGreen() + 0.114 * outlineColor.getBlue();
+        outlineColorButton.setForeground(lum < 140.0 ? Color.WHITE : Color.BLACK);
+        outlineColorButton.setOpaque(true);
+    }
+
     private void updateOutputSizeLabel() {
         if (outputSizeLabel == null) {
             return;
@@ -346,12 +404,15 @@ public class DialogGenerateImage extends JDialog {
         int targetH = ((Number) heightSpinner.getValue()).intValue();
         boolean drawLegend = showConnectionsCheckbox.isSelected() && showLegendCheckbox.isSelected();
         int legendH = ClusterImageRenderer.computeLegendBandHeight(targetW, targetH, drawLegend);
-        String unit = "PDF".equalsIgnoreCase(String.valueOf(formatCombo.getSelectedItem())) ? "pt" : "px";
+        boolean isPdf = "PDF".equalsIgnoreCase(String.valueOf(formatCombo.getSelectedItem()));
+        String unit = isPdf ? "pt" : "px";
+        String bgNote = isPdf ? "" : ", transparent bg";
         if (legendH > 0) {
             outputSizeLabel.setText(String.format(
-                    "Output: %d x %d %s (+%d %s legend)", targetW, targetH + legendH, unit, legendH, unit));
+                    "Output: %d x %d %s (+%d %s legend%s)", targetW, targetH + legendH, unit, legendH, unit, bgNote));
         } else {
-            outputSizeLabel.setText(String.format("Output: %d x %d %s", targetW, targetH, unit));
+            outputSizeLabel.setText(String.format("Output: %d x %d %s%s", targetW, targetH, unit,
+                    isPdf ? "" : " (transparent bg)"));
         }
     }
 
@@ -412,6 +473,7 @@ public class DialogGenerateImage extends JDialog {
         }
 
         double symbolSize = ((Number) symbolSizeSpinner.getValue()).doubleValue();
+        double outlineWidth = ((Number) outlineWidthSpinner.getValue()).doubleValue();
         double blacknessBalance = blacknessSlider.getValue() / 100.0;
         Color bg = parent.draw_area.innerAreaBackgroundColor;
 
@@ -424,6 +486,8 @@ public class DialogGenerateImage extends JDialog {
                     pw,
                     ph,
                     symbolSize,
+                    outlineWidth,
+                    outlineColor,
                     blacknessBalance,
                     drawConn,
                     drawGroups,
@@ -459,6 +523,7 @@ public class DialogGenerateImage extends JDialog {
         int targetW = ((Number) widthSpinner.getValue()).intValue();
         int targetH = ((Number) heightSpinner.getValue()).intValue();
         double symbolSize = ((Number) symbolSizeSpinner.getValue()).doubleValue();
+        double outlineWidth = ((Number) outlineWidthSpinner.getValue()).doubleValue();
         double blacknessBalance = blacknessSlider.getValue() / 100.0;
         boolean drawConn = showConnectionsCheckbox.isSelected();
         boolean drawGroups = showGroupsCheckbox.isSelected();
@@ -473,11 +538,13 @@ public class DialogGenerateImage extends JDialog {
                 if (isPdf) {
                     ClusterImageRenderer.exportToPdf(
                             outFile, parent.data, parent.draw_area, targetW, targetH,
-                            symbolSize, blacknessBalance, drawConn, drawGroups, drawLegend, bg, dotColor);
+                            symbolSize, outlineWidth, outlineColor,
+                            blacknessBalance, drawConn, drawGroups, drawLegend, bg, dotColor);
                 } else {
                     ClusterImageRenderer.exportToPng(
                             outFile, parent.data, parent.draw_area, targetW, targetH,
-                            symbolSize, blacknessBalance, drawConn, drawGroups, drawLegend, bg, dotColor);
+                            symbolSize, outlineWidth, outlineColor,
+                            blacknessBalance, drawConn, drawGroups, drawLegend, bg, dotColor);
                 }
             }
             JOptionPane.showMessageDialog(

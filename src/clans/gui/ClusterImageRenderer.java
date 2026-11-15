@@ -24,6 +24,8 @@ import clans.model.SequenceGroup;
  */
 public final class ClusterImageRenderer {
 
+    public static final Color DEFAULT_OUTLINE_COLOR = new Color(95, 95, 95);
+
     private ClusterImageRenderer() {
     }
 
@@ -34,6 +36,14 @@ public final class ClusterImageRenderer {
         int safeCount = Math.max(16, elementCount);
         double size = 220.0 / Math.sqrt(safeCount);
         return Math.max(4.0, Math.min(12.0, Math.round(size * 2.0) / 2.0));
+    }
+
+    /**
+     * Computes a sensible default outline thickness (in viewport pixels) for the given symbol size.
+     */
+    public static double computeAutoOutlineWidth(double baseSymbolSize) {
+        double w = baseSymbolSize * 0.12;
+        return Math.max(0.5, Math.min(2.2, Math.round(w * 4.0) / 4.0));
     }
 
     /**
@@ -143,6 +153,25 @@ public final class ClusterImageRenderer {
             boolean showGroups,
             boolean showLegend,
             Color bgColor) {
+        return renderPreviewImage(
+                data, drawArea, targetW, targetH, baseSymbolSize,
+                computeAutoOutlineWidth(baseSymbolSize), DEFAULT_OUTLINE_COLOR,
+                blacknessBalance, showConnections, showGroups, showLegend, bgColor);
+    }
+
+    public static BufferedImage renderPreviewImage(
+            ClusterData data,
+            DrawArea drawArea,
+            int targetW,
+            int targetH,
+            double baseSymbolSize,
+            double baseOutlineWidth,
+            Color outlineColor,
+            double blacknessBalance,
+            boolean showConnections,
+            boolean showGroups,
+            boolean showLegend,
+            Color bgColor) {
         int plotW = Math.max(1, targetW);
         int plotH = Math.max(1, targetH);
         boolean drawLegend = showConnections && showLegend;
@@ -172,7 +201,7 @@ public final class ClusterImageRenderer {
                     ? Math.min(2.0, blacknessBalance * (1.0 + 0.18 * Math.log(stride)))
                     : blacknessBalance;
             Color[] palette = computeBalancedPalette(baseColors, style.getOpacityPreset(), effectiveBalance);
-            rasterizeEdgesToBuffer(pixels, plotW, plotH, data.draworder, palette, data.drawarrtmp, vt, false, 1.0, stride);
+            rasterizeEdgesToBuffer(pixels, plotW, plotH, data.draworder, palette, data.drawarrtmp, vt, false, 1.0, stride, false);
         }
 
         Graphics2D g = img.createGraphics();
@@ -180,10 +209,10 @@ public final class ClusterImageRenderer {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
             g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_SPEED);
             g.setClip(0, 0, plotW, plotH);
-            drawSymbols(g, data, vt, baseSymbolSize, showGroups, false);
+            drawSymbols(g, data, vt, baseSymbolSize, baseOutlineWidth, outlineColor, showGroups, false);
             g.setClip(null);
             if (drawLegend) {
-                drawConnectionLegendJava2D(g, data, drawArea, plotW, plotH, legendH, blacknessBalance, background);
+                drawConnectionLegendJava2D(g, data, drawArea, plotW, plotH, legendH, blacknessBalance, background, false);
             }
         } finally {
             g.dispose();
@@ -219,15 +248,37 @@ public final class ClusterImageRenderer {
             boolean showLegend,
             Color bgColor,
             Color dotColor) {
+        return renderToImage(
+                data, drawArea, targetW, targetH, baseSymbolSize,
+                computeAutoOutlineWidth(baseSymbolSize), DEFAULT_OUTLINE_COLOR,
+                blacknessBalance, showConnections, showGroups, showLegend, true, bgColor, dotColor);
+    }
+
+    public static BufferedImage renderToImage(
+            ClusterData data,
+            DrawArea drawArea,
+            int targetW,
+            int targetH,
+            double baseSymbolSize,
+            double baseOutlineWidth,
+            Color outlineColor,
+            double blacknessBalance,
+            boolean showConnections,
+            boolean showGroups,
+            boolean showLegend,
+            boolean transparentBackground,
+            Color bgColor,
+            Color dotColor) {
         int plotW = Math.max(1, targetW);
         int plotH = Math.max(1, targetH);
         boolean drawLegend = showConnections && showLegend;
         int legendH = computeLegendBandHeight(plotW, plotH, drawLegend);
         int totalH = plotH + legendH;
-        BufferedImage img = new BufferedImage(plotW, totalH, BufferedImage.TYPE_INT_RGB);
+        BufferedImage img = new BufferedImage(
+                plotW, totalH, transparentBackground ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
         Color background = (bgColor != null) ? bgColor : Color.WHITE;
         int[] pixels = ((java.awt.image.DataBufferInt) img.getRaster().getDataBuffer()).getData();
-        java.util.Arrays.fill(pixels, background.getRGB() & 0x00FFFFFF);
+        java.util.Arrays.fill(pixels, transparentBackground ? 0 : (background.getRGB() & 0x00FFFFFF));
 
         if (data == null || data.elements <= 0 || data.drawarrtmp == null) {
             return img;
@@ -244,7 +295,8 @@ public final class ClusterImageRenderer {
                     : ConnectionRenderStyle.createDefaultPalette(10);
             Color[] palette = computeBalancedPalette(baseColors, style.getOpacityPreset(), blacknessBalance);
             double lineWidth = Math.max(0.85, Math.min(2.2, 0.78 * vt.scale));
-            rasterizeEdgesToBuffer(pixels, plotW, plotH, data.draworder, palette, data.drawarrtmp, vt, true, lineWidth, 1);
+            rasterizeEdgesToBuffer(pixels, plotW, plotH, data.draworder, palette, data.drawarrtmp, vt, true, lineWidth, 1,
+                    transparentBackground);
         }
 
         Graphics2D g = img.createGraphics();
@@ -253,10 +305,11 @@ public final class ClusterImageRenderer {
             g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
             g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
             g.setClip(0, 0, plotW, plotH);
-            drawSymbols(g, data, vt, baseSymbolSize, showGroups, true);
+            drawSymbols(g, data, vt, baseSymbolSize, baseOutlineWidth, outlineColor, showGroups, true);
             g.setClip(null);
             if (drawLegend) {
-                drawConnectionLegendJava2D(g, data, drawArea, plotW, plotH, legendH, blacknessBalance, background);
+                drawConnectionLegendJava2D(g, data, drawArea, plotW, plotH, legendH, blacknessBalance, background,
+                        transparentBackground);
             }
         } finally {
             g.dispose();
@@ -269,20 +322,26 @@ public final class ClusterImageRenderer {
             ClusterData data,
             ViewportTransform vt,
             double baseSymbolSize,
+            double baseOutlineWidth,
+            Color outlineColor,
             boolean showGroups,
             boolean highQuality) {
         double symbolDiam = Math.max(1.5, baseSymbolSize * vt.scale);
         double radius = symbolDiam * 0.5;
-        float outlineWidth = (float) Math.max(0.6, Math.min(2.2, symbolDiam * 0.12));
-        BasicStroke outlineStroke = new BasicStroke(outlineWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
-        g.setStroke(outlineStroke);
+        double scaledOutline = Math.max(0.0, baseOutlineWidth * vt.scale);
+        boolean drawOutline = scaledOutline >= 0.05;
+        Color strokeCol = (outlineColor != null) ? outlineColor : DEFAULT_OUTLINE_COLOR;
+        if (drawOutline) {
+            float outlineWidth = (float) scaledOutline;
+            g.setStroke(new BasicStroke(outlineWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        }
 
         boolean[] inVisibleGroup = computeVisibleGroupMembership(data, showGroups);
         Ellipse2D.Double circle = highQuality ? new Ellipse2D.Double() : null;
         int intDiam = Math.max(2, (int) Math.round(symbolDiam));
         int intHalf = intDiam / 2;
 
-        // 1. Draw ungrouped base points in white with a thin black outline
+        // 1. Draw ungrouped base points in white with configurable outline
         for (int i = 0; i < data.elements; i++) {
             if (inVisibleGroup[i]) {
                 continue;
@@ -293,15 +352,19 @@ public final class ClusterImageRenderer {
                 circle.setFrame(cx - radius, cy - radius, symbolDiam, symbolDiam);
                 g.setColor(Color.WHITE);
                 g.fill(circle);
-                g.setColor(Color.BLACK);
-                g.draw(circle);
+                if (drawOutline) {
+                    g.setColor(strokeCol);
+                    g.draw(circle);
+                }
             } else {
                 int ix = (int) Math.round(cx) - intHalf;
                 int iy = (int) Math.round(cy) - intHalf;
                 g.setColor(Color.WHITE);
                 g.fillOval(ix, iy, intDiam, intDiam);
-                g.setColor(Color.BLACK);
-                g.drawOval(ix, iy, intDiam, intDiam);
+                if (drawOutline) {
+                    g.setColor(strokeCol);
+                    g.drawOval(ix, iy, intDiam, intDiam);
+                }
             }
         }
 
@@ -335,15 +398,19 @@ public final class ClusterImageRenderer {
                             circle.setFrame(cx - radius, cy - radius, symbolDiam, symbolDiam);
                             g.setColor(fill);
                             g.fill(circle);
-                            g.setColor(Color.BLACK);
-                            g.draw(circle);
+                            if (drawOutline) {
+                                g.setColor(strokeCol);
+                                g.draw(circle);
+                            }
                         } else {
                             int ix = (int) Math.round(cx) - intHalf;
                             int iy = (int) Math.round(cy) - intHalf;
                             g.setColor(fill);
                             g.fillOval(ix, iy, intDiam, intDiam);
-                            g.setColor(Color.BLACK);
-                            g.drawOval(ix, iy, intDiam, intDiam);
+                            if (drawOutline) {
+                                g.setColor(strokeCol);
+                                g.drawOval(ix, iy, intDiam, intDiam);
+                            }
                         }
                     } else if (highQuality) {
                         Path2D.Double path = new Path2D.Double();
@@ -359,8 +426,10 @@ public final class ClusterImageRenderer {
                         path.closePath();
                         g.setColor(fill);
                         g.fill(path);
-                        g.setColor(Color.BLACK);
-                        g.draw(path);
+                        if (drawOutline) {
+                            g.setColor(strokeCol);
+                            g.draw(path);
+                        }
                     } else {
                         for (int k = 0; k < polyPts; k++) {
                             pxInt[k] = (int) Math.round(cx + group.polygon[0][k] * polyScale);
@@ -368,8 +437,10 @@ public final class ClusterImageRenderer {
                         }
                         g.setColor(fill);
                         g.fillPolygon(pxInt, pyInt, polyPts);
-                        g.setColor(Color.BLACK);
-                        g.drawPolygon(pxInt, pyInt, polyPts);
+                        if (drawOutline) {
+                            g.setColor(strokeCol);
+                            g.drawPolygon(pxInt, pyInt, polyPts);
+                        }
                     }
                 }
             }
@@ -386,7 +457,8 @@ public final class ClusterImageRenderer {
             ViewportTransform vt,
             boolean antialiased,
             double lineWidth,
-            int stride) {
+            int stride,
+            boolean argb) {
         int step = Math.max(1, stride) * 2;
         int limit = Math.min(drawOrder.length, palette.length);
         boolean doublePass = antialiased && lineWidth >= 1.35;
@@ -418,12 +490,12 @@ public final class ClusterImageRenderer {
                     continue;
                 }
                 if (antialiased) {
-                    drawWuLine(pixels, width, height, x0, y0, x1, y1, cr, cg, cb, alpha);
+                    drawWuLine(pixels, width, height, x0, y0, x1, y1, cr, cg, cb, alpha, argb);
                     if (doublePass) {
                         if (Math.abs(y1 - y0) > Math.abs(x1 - x0)) {
-                            drawWuLine(pixels, width, height, x0 + 0.85, y0, x1 + 0.85, y1, cr, cg, cb, alpha / 2);
+                            drawWuLine(pixels, width, height, x0 + 0.85, y0, x1 + 0.85, y1, cr, cg, cb, alpha / 2, argb);
                         } else {
-                            drawWuLine(pixels, width, height, x0, y0 + 0.85, x1, y1 + 0.85, cr, cg, cb, alpha / 2);
+                            drawWuLine(pixels, width, height, x0, y0 + 0.85, x1, y1 + 0.85, cr, cg, cb, alpha / 2, argb);
                         }
                     }
                 } else {
@@ -431,7 +503,7 @@ public final class ClusterImageRenderer {
                             pixels, width, height,
                             (int) Math.round(x0), (int) Math.round(y0),
                             (int) Math.round(x1), (int) Math.round(y1),
-                            cr, cg, cb, alpha);
+                            cr, cg, cb, alpha, argb);
                 }
             }
         }
@@ -448,7 +520,8 @@ public final class ClusterImageRenderer {
             int cr,
             int cg,
             int cb,
-            int baseAlpha) {
+            int baseAlpha,
+            boolean argb) {
         boolean steep = Math.abs(y1 - y0) > Math.abs(x1 - x0);
         if (steep) {
             double t = x0; x0 = y0; y0 = t;
@@ -468,11 +541,11 @@ public final class ClusterImageRenderer {
         int xpxl1 = (int) xend;
         int ypxl1 = (int) Math.floor(yend);
         if (steep) {
-            blendPixel(pixels, width, height, ypxl1, xpxl1, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - fpart(yend)) * xgap));
-            blendPixel(pixels, width, height, ypxl1 + 1, xpxl1, cr, cg, cb, (int) Math.round(baseAlpha * fpart(yend) * xgap));
+            blendPixel(pixels, width, height, ypxl1, xpxl1, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - fpart(yend)) * xgap), argb);
+            blendPixel(pixels, width, height, ypxl1 + 1, xpxl1, cr, cg, cb, (int) Math.round(baseAlpha * fpart(yend) * xgap), argb);
         } else {
-            blendPixel(pixels, width, height, xpxl1, ypxl1, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - fpart(yend)) * xgap));
-            blendPixel(pixels, width, height, xpxl1, ypxl1 + 1, cr, cg, cb, (int) Math.round(baseAlpha * fpart(yend) * xgap));
+            blendPixel(pixels, width, height, xpxl1, ypxl1, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - fpart(yend)) * xgap), argb);
+            blendPixel(pixels, width, height, xpxl1, ypxl1 + 1, cr, cg, cb, (int) Math.round(baseAlpha * fpart(yend) * xgap), argb);
         }
         double intery = yend + gradient;
 
@@ -482,27 +555,27 @@ public final class ClusterImageRenderer {
         int xpxl2 = (int) xend;
         int ypxl2 = (int) Math.floor(yend);
         if (steep) {
-            blendPixel(pixels, width, height, ypxl2, xpxl2, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - fpart(yend)) * xgap));
-            blendPixel(pixels, width, height, ypxl2 + 1, xpxl2, cr, cg, cb, (int) Math.round(baseAlpha * fpart(yend) * xgap));
+            blendPixel(pixels, width, height, ypxl2, xpxl2, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - fpart(yend)) * xgap), argb);
+            blendPixel(pixels, width, height, ypxl2 + 1, xpxl2, cr, cg, cb, (int) Math.round(baseAlpha * fpart(yend) * xgap), argb);
         } else {
-            blendPixel(pixels, width, height, xpxl2, ypxl2, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - fpart(yend)) * xgap));
-            blendPixel(pixels, width, height, xpxl2, ypxl2 + 1, cr, cg, cb, (int) Math.round(baseAlpha * fpart(yend) * xgap));
+            blendPixel(pixels, width, height, xpxl2, ypxl2, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - fpart(yend)) * xgap), argb);
+            blendPixel(pixels, width, height, xpxl2, ypxl2 + 1, cr, cg, cb, (int) Math.round(baseAlpha * fpart(yend) * xgap), argb);
         }
 
         if (steep) {
             for (int x = xpxl1 + 1; x < xpxl2; x++) {
                 int y = (int) Math.floor(intery);
                 double f = intery - y;
-                blendPixel(pixels, width, height, y, x, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - f)));
-                blendPixel(pixels, width, height, y + 1, x, cr, cg, cb, (int) Math.round(baseAlpha * f));
+                blendPixel(pixels, width, height, y, x, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - f)), argb);
+                blendPixel(pixels, width, height, y + 1, x, cr, cg, cb, (int) Math.round(baseAlpha * f), argb);
                 intery += gradient;
             }
         } else {
             for (int x = xpxl1 + 1; x < xpxl2; x++) {
                 int y = (int) Math.floor(intery);
                 double f = intery - y;
-                blendPixel(pixels, width, height, x, y, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - f)));
-                blendPixel(pixels, width, height, x, y + 1, cr, cg, cb, (int) Math.round(baseAlpha * f));
+                blendPixel(pixels, width, height, x, y, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - f)), argb);
+                blendPixel(pixels, width, height, x, y + 1, cr, cg, cb, (int) Math.round(baseAlpha * f), argb);
                 intery += gradient;
             }
         }
@@ -519,14 +592,15 @@ public final class ClusterImageRenderer {
             int cr,
             int cg,
             int cb,
-            int alpha) {
+            int alpha,
+            boolean argb) {
         int dx = Math.abs(x1 - x0);
         int dy = Math.abs(y1 - y0);
         int sx = (x0 < x1) ? 1 : -1;
         int sy = (y0 < y1) ? 1 : -1;
         int err = dx - dy;
         while (true) {
-            blendPixel(pixels, width, height, x0, y0, cr, cg, cb, alpha);
+            blendPixel(pixels, width, height, x0, y0, cr, cg, cb, alpha, argb);
             if (x0 == x1 && y0 == y1) {
                 break;
             }
@@ -555,24 +629,55 @@ public final class ClusterImageRenderer {
             int cr,
             int cg,
             int cb,
-            int alpha) {
+            int alpha,
+            boolean argb) {
         if (x < 0 || x >= width || y < 0 || y >= height || alpha <= 0) {
             return;
         }
         int idx = y * width + x;
-        if (alpha >= 255) {
-            pixels[idx] = (cr << 16) | (cg << 8) | cb;
+        if (!argb) {
+            if (alpha >= 255) {
+                pixels[idx] = (cr << 16) | (cg << 8) | cb;
+                return;
+            }
+            int inv = 255 - alpha;
+            int dst = pixels[idx];
+            int dr = (dst >> 16) & 0xFF;
+            int dg = (dst >> 8) & 0xFF;
+            int db = dst & 0xFF;
+            int r = (cr * alpha + dr * inv + 127) / 255;
+            int g = (cg * alpha + dg * inv + 127) / 255;
+            int b = (cb * alpha + db * inv + 127) / 255;
+            pixels[idx] = (r << 16) | (g << 8) | b;
             return;
         }
-        int inv = 255 - alpha;
+        if (alpha >= 255) {
+            pixels[idx] = (0xFF << 24) | (cr << 16) | (cg << 8) | cb;
+            return;
+        }
         int dst = pixels[idx];
+        int dstA = (dst >>> 24) & 0xFF;
+        if (dstA == 0) {
+            pixels[idx] = (alpha << 24) | (cr << 16) | (cg << 8) | cb;
+            return;
+        }
         int dr = (dst >> 16) & 0xFF;
         int dg = (dst >> 8) & 0xFF;
         int db = dst & 0xFF;
-        int r = (cr * alpha + dr * inv + 127) / 255;
-        int g = (cg * alpha + dg * inv + 127) / 255;
-        int b = (cb * alpha + db * inv + 127) / 255;
-        pixels[idx] = (r << 16) | (g << 8) | b;
+        if (dstA == 255) {
+            int inv = 255 - alpha;
+            int r = (cr * alpha + dr * inv + 127) / 255;
+            int g = (cg * alpha + dg * inv + 127) / 255;
+            int b = (cb * alpha + db * inv + 127) / 255;
+            pixels[idx] = (0xFF << 24) | (r << 16) | (g << 8) | b;
+            return;
+        }
+        int dstWeight = (dstA * (255 - alpha) + 127) / 255;
+        int outA = Math.min(255, alpha + dstWeight);
+        int r = (cr * alpha + dr * dstWeight + outA / 2) / outA;
+        int g = (cg * alpha + dg * dstWeight + outA / 2) / outA;
+        int b = (cb * alpha + db * dstWeight + outA / 2) / outA;
+        pixels[idx] = (outA << 24) | (r << 16) | (g << 8) | b;
     }
 
     public static void exportToPng(
@@ -605,9 +710,30 @@ public final class ClusterImageRenderer {
             boolean showLegend,
             Color bgColor,
             Color dotColor) throws IOException {
+        exportToPng(
+                file, data, drawArea, targetW, targetH, baseSymbolSize,
+                computeAutoOutlineWidth(baseSymbolSize), DEFAULT_OUTLINE_COLOR,
+                blacknessBalance, showConnections, showGroups, showLegend, bgColor, dotColor);
+    }
+
+    public static void exportToPng(
+            File file,
+            ClusterData data,
+            DrawArea drawArea,
+            int targetW,
+            int targetH,
+            double baseSymbolSize,
+            double baseOutlineWidth,
+            Color outlineColor,
+            double blacknessBalance,
+            boolean showConnections,
+            boolean showGroups,
+            boolean showLegend,
+            Color bgColor,
+            Color dotColor) throws IOException {
         BufferedImage img = renderToImage(
-                data, drawArea, targetW, targetH, baseSymbolSize, blacknessBalance,
-                showConnections, showGroups, showLegend, bgColor, dotColor);
+                data, drawArea, targetW, targetH, baseSymbolSize, baseOutlineWidth, outlineColor,
+                blacknessBalance, showConnections, showGroups, showLegend, true, bgColor, dotColor);
         ImageIO.write(img, "png", file);
     }
 
@@ -641,6 +767,27 @@ public final class ClusterImageRenderer {
             boolean showLegend,
             Color bgColor,
             Color dotColor) throws IOException {
+        exportToPdf(
+                file, data, drawArea, targetW, targetH, baseSymbolSize,
+                computeAutoOutlineWidth(baseSymbolSize), DEFAULT_OUTLINE_COLOR,
+                blacknessBalance, showConnections, showGroups, showLegend, bgColor, dotColor);
+    }
+
+    public static void exportToPdf(
+            File file,
+            ClusterData data,
+            DrawArea drawArea,
+            int targetW,
+            int targetH,
+            double baseSymbolSize,
+            double baseOutlineWidth,
+            Color outlineColor,
+            double blacknessBalance,
+            boolean showConnections,
+            boolean showGroups,
+            boolean showLegend,
+            Color bgColor,
+            Color dotColor) throws IOException {
         int plotW = Math.max(1, targetW);
         int plotH = Math.max(1, targetH);
         boolean drawLegend = showConnections && showLegend;
@@ -653,7 +800,9 @@ public final class ClusterImageRenderer {
             ViewportTransform vt = computeViewportTransform(drawArea, plotW, plotH);
             double symbolDiam = Math.max(1.5, baseSymbolSize * vt.scale);
             double radius = symbolDiam * 0.5;
-            double outlineWidth = Math.max(0.5, Math.min(2.2, symbolDiam * 0.12));
+            double scaledOutline = Math.max(0.0, baseOutlineWidth * vt.scale);
+            double outlineWidth = (scaledOutline >= 0.05) ? scaledOutline : 0.0;
+            Color strokeCol = (outlineColor != null) ? outlineColor : DEFAULT_OUTLINE_COLOR;
 
             if (showConnections && data.draworder != null) {
                 ConnectionRenderStyle style = (drawArea != null)
@@ -687,14 +836,14 @@ public final class ClusterImageRenderer {
             }
 
             boolean[] inVisibleGroup = computeVisibleGroupMembership(data, showGroups);
-            // 1. Draw ungrouped base points in white with a thin black outline
+            // 1. Draw ungrouped base points in white with configurable outline
             for (int i = 0; i < data.elements; i++) {
                 if (inVisibleGroup[i]) {
                     continue;
                 }
                 double cx = vt.toExportX(data.drawarrtmp[i][0]);
                 double cy = vt.toExportY(data.drawarrtmp[i][1]);
-                pdf.fillAndStrokeCircle(cx, cy, radius, Color.WHITE, Color.BLACK, outlineWidth);
+                pdf.fillAndStrokeCircle(cx, cy, radius, Color.WHITE, strokeCol, outlineWidth);
             }
 
             if (showGroups && data.seqgroupsvec != null) {
@@ -722,13 +871,13 @@ public final class ClusterImageRenderer {
                         double cx = vt.toExportX(data.drawarrtmp[seqIdx][0]);
                         double cy = vt.toExportY(data.drawarrtmp[seqIdx][1]);
                         if (!isPolygon) {
-                            pdf.fillAndStrokeCircle(cx, cy, radius, fill, Color.BLACK, outlineWidth);
+                            pdf.fillAndStrokeCircle(cx, cy, radius, fill, strokeCol, outlineWidth);
                         } else {
                             for (int k = 0; k < polyPts; k++) {
                                 xs[k] = cx + group.polygon[0][k] * polyScale;
                                 ys[k] = cy + group.polygon[1][k] * polyScale;
                             }
-                            pdf.fillAndStrokePolygon(xs, ys, polyPts, fill, Color.BLACK, outlineWidth);
+                            pdf.fillAndStrokePolygon(xs, ys, polyPts, fill, strokeCol, outlineWidth);
                         }
                     }
                 }
@@ -749,7 +898,8 @@ public final class ClusterImageRenderer {
             int plotH,
             int legendH,
             double blacknessBalance,
-            Color bgColor) {
+            Color bgColor,
+            boolean transparentBg) {
         ConnectionRenderStyle style = (drawArea != null)
                 ? drawArea.getConnectionRenderStyle()
                 : new ConnectionRenderStyle();
@@ -773,13 +923,15 @@ public final class ClusterImageRenderer {
         int bx = (plotW - boxW) / 2;
         int by = plotH + topGap / 2;
 
-        g.setColor(bgColor);
-        g.fillRect(0, plotH, plotW, legendH);
-        g.setColor(new Color(205, 210, 218));
         g.setStroke(new BasicStroke((float) Math.max(0.8, uiScale)));
+        if (!transparentBg) {
+            g.setColor(bgColor);
+            g.fillRect(0, plotH, plotW, legendH);
+        }
+        g.setColor(transparentBg ? new Color(185, 190, 200, 180) : new Color(205, 210, 218));
         g.drawLine(0, plotH, plotW, plotH);
 
-        g.setColor(new Color(250, 251, 253));
+        g.setColor(transparentBg ? new Color(252, 253, 255, 245) : new Color(250, 251, 253));
         g.fillRoundRect(bx, by, boxW, boxH, (int) Math.round(8 * uiScale), (int) Math.round(8 * uiScale));
         g.setColor(new Color(185, 190, 200));
         g.drawRoundRect(bx, by, boxW, boxH, (int) Math.round(8 * uiScale), (int) Math.round(8 * uiScale));

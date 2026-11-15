@@ -77,6 +77,10 @@ public class ClusterImageRendererTest {
         assertNotNull(loaded);
         assertEquals(800, loaded.getWidth());
         assertEquals(600, loaded.getHeight());
+        assertEquals(0, (loaded.getRGB(10, 10) >>> 24) & 0xFF,
+                "PNG background should be transparent (alpha=0)");
+        assertTrue(((loaded.getRGB(300, 150) >>> 24) & 0xFF) > 0,
+                "Connection line on transparent PNG background must have non-zero alpha");
 
         // Sequence 0 is at (200, 150) which maps 1:1 in 800x600 fallback viewport -> must be BLUE (group 0 on top)
         Color center0 = new Color(loaded.getRGB(200, 150));
