@@ -3615,7 +3615,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 	IterationsComputerThread iterationComputerThread;
 	public final Object computationLock = new Object();
 
-	public int skiprounds = 1;
+	public int skiprounds = 100;
 	int[] mousemove = new int[2];
 	int[] translate = new int[2];
 	int[] mousestart = new int[2];
