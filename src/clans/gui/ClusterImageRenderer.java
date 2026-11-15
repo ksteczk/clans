@@ -100,6 +100,60 @@ public final class ClusterImageRenderer {
         }
     }
 
+    /**
+     * Fast non-antialiased preview renderer for responsive UI updates in {@link DialogGenerateImage}.
+     * Uses integer Bresenham edge rasterization and subsamples huge edge sets (>100k edges).
+     */
+    public static BufferedImage renderPreviewImage(
+            ClusterData data,
+            DrawArea drawArea,
+            int targetW,
+            int targetH,
+            double baseSymbolSize,
+            double blacknessBalance,
+            boolean showConnections,
+            boolean showGroups,
+            Color bgColor) {
+        int w = Math.max(1, targetW);
+        int h = Math.max(1, targetH);
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Color background = (bgColor != null) ? bgColor : Color.WHITE;
+        int[] pixels = ((java.awt.image.DataBufferInt) img.getRaster().getDataBuffer()).getData();
+        java.util.Arrays.fill(pixels, background.getRGB() & 0x00FFFFFF);
+
+        if (data == null || data.elements <= 0 || data.drawarrtmp == null) {
+            return img;
+        }
+
+        ViewportTransform vt = computeViewportTransform(drawArea, w, h);
+
+        if (showConnections && data.draworder != null) {
+            ConnectionRenderStyle style = (drawArea != null)
+                    ? drawArea.getConnectionRenderStyle()
+                    : new ConnectionRenderStyle();
+            Color[] baseColors = (data.colorarr != null && data.colorarr.length > 0)
+                    ? data.colorarr
+                    : ConnectionRenderStyle.createDefaultPalette(10);
+            int visibleEdges = ConnectionRenderStyle.countVisibleEdges(data.draworder);
+            int stride = Math.max(1, visibleEdges / 100_000);
+            double effectiveBalance = (stride > 1)
+                    ? Math.min(2.0, blacknessBalance * (1.0 + 0.15 * Math.log(stride)))
+                    : blacknessBalance;
+            Color[] palette = computeBalancedPalette(baseColors, style.getOpacityPreset(), effectiveBalance);
+            rasterizeEdgesToBuffer(pixels, w, h, data.draworder, palette, data.drawarrtmp, vt, false, 1.0, stride);
+        }
+
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_SPEED);
+            drawSymbols(g, data, vt, baseSymbolSize, showGroups, false);
+        } finally {
+            g.dispose();
+        }
+        return img;
+    }
+
     public static BufferedImage renderToImage(
             ClusterData data,
             DrawArea drawArea,
@@ -114,133 +168,349 @@ public final class ClusterImageRenderer {
         int w = Math.max(1, targetW);
         int h = Math.max(1, targetH);
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Color background = (bgColor != null) ? bgColor : Color.WHITE;
+        int[] pixels = ((java.awt.image.DataBufferInt) img.getRaster().getDataBuffer()).getData();
+        java.util.Arrays.fill(pixels, background.getRGB() & 0x00FFFFFF);
+
+        if (data == null || data.elements <= 0 || data.drawarrtmp == null) {
+            return img;
+        }
+
+        ViewportTransform vt = computeViewportTransform(drawArea, w, h);
+
+        if (showConnections && data.draworder != null) {
+            ConnectionRenderStyle style = (drawArea != null)
+                    ? drawArea.getConnectionRenderStyle()
+                    : new ConnectionRenderStyle();
+            Color[] baseColors = (data.colorarr != null && data.colorarr.length > 0)
+                    ? data.colorarr
+                    : ConnectionRenderStyle.createDefaultPalette(10);
+            Color[] palette = computeBalancedPalette(baseColors, style.getOpacityPreset(), blacknessBalance);
+            double lineWidth = Math.max(0.75, Math.min(2.2, 0.75 * vt.scale));
+            rasterizeEdgesToBuffer(pixels, w, h, data.draworder, palette, data.drawarrtmp, vt, true, lineWidth, 1);
+        }
+
         Graphics2D g = img.createGraphics();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
             g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-
-            Color background = (bgColor != null) ? bgColor : Color.WHITE;
-            Color defaultDot = (dotColor != null) ? dotColor : Color.BLACK;
-            g.setColor(background);
-            g.fillRect(0, 0, w, h);
-
-            if (data == null || data.elements <= 0 || data.drawarrtmp == null) {
-                return img;
-            }
-
-            ViewportTransform vt = computeViewportTransform(drawArea, w, h);
-            double symbolDiam = Math.max(1.5, baseSymbolSize * vt.scale);
-            float outlineWidth = (float) Math.max(0.6, Math.min(2.2, symbolDiam * 0.12));
-
-            if (showConnections && data.draworder != null) {
-                ConnectionRenderStyle style = (drawArea != null)
-                        ? drawArea.getConnectionRenderStyle()
-                        : new ConnectionRenderStyle();
-                Color[] baseColors = (data.colorarr != null && data.colorarr.length > 0)
-                        ? data.colorarr
-                        : ConnectionRenderStyle.createDefaultPalette(10);
-                Color[] palette = computeBalancedPalette(baseColors, style.getOpacityPreset(), blacknessBalance);
-                float lineWidth = (float) Math.max(0.55, Math.min(2.0, 0.75 * vt.scale));
-                g.setStroke(new BasicStroke(lineWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-
-                Line2D.Double line = new Line2D.Double();
-                int[][] drawArr = data.drawarrtmp;
-                int limit = Math.min(data.draworder.length, palette.length);
-                for (int b = 0; b < limit; b++) {
-                    int[] bucket = data.draworder[b];
-                    if (bucket == null || bucket.length < 2) {
-                        continue;
-                    }
-                    g.setColor(palette[b]);
-                    for (int j = bucket.length - 2; j >= 0; j -= 2) {
-                        int u = bucket[j];
-                        int v = bucket[j + 1];
-                        double x0 = vt.toExportX(drawArr[u][0]);
-                        double y0 = vt.toExportY(drawArr[u][1]);
-                        double x1 = vt.toExportX(drawArr[v][0]);
-                        double y1 = vt.toExportY(drawArr[v][1]);
-                        line.setLine(x0, y0, x1, y1);
-                        g.draw(line);
-                    }
-                }
-            }
-
-            boolean[] inVisibleGroup = computeVisibleGroupMembership(data, showGroups);
-            BasicStroke outlineStroke = new BasicStroke(outlineWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
-            Ellipse2D.Double circle = new Ellipse2D.Double();
-            double radius = symbolDiam * 0.5;
-
-            // 1. Draw ungrouped base points
-            for (int i = 0; i < data.elements; i++) {
-                if (inVisibleGroup[i]) {
-                    continue;
-                }
-                double cx = vt.toExportX(data.drawarrtmp[i][0]);
-                double cy = vt.toExportY(data.drawarrtmp[i][1]);
-                circle.setFrame(cx - radius, cy - radius, symbolDiam, symbolDiam);
-                g.setColor(defaultDot);
-                g.fill(circle);
-                g.setColor(Color.BLACK);
-                g.setStroke(outlineStroke);
-                g.draw(circle);
-            }
-
-            // 2. Draw visible groups from bottom to top (matching WindowEditGroups order: index 0 on top)
-            if (showGroups && data.seqgroupsvec != null) {
-                for (int gIdx = data.seqgroupsvec.size() - 1; gIdx >= 0; gIdx--) {
-                    SequenceGroup group = data.seqgroupsvec.elementAt(gIdx);
-                    if (group == null || group.hide || group.sequences == null) {
-                        continue;
-                    }
-                    Color fill = (group.color != null) ? group.color : Color.RED;
-                    boolean isPolygon = group.type != 0
-                            && group.polygon != null
-                            && group.polygon.length >= 3
-                            && group.polygon[2].length > 0
-                            && group.polygon[2][0] >= 3;
-                    double polyScale = isPolygon ? computePolygonScale(group.polygon, radius) : 1.0;
-                    int polyPts = isPolygon ? group.polygon[2][0] : 0;
-
-                    for (int j = group.sequences.length - 1; j >= 0; j--) {
-                        int seqIdx = group.sequences[j];
-                        if (seqIdx < 0 || seqIdx >= data.elements) {
-                            continue;
-                        }
-                        double cx = vt.toExportX(data.drawarrtmp[seqIdx][0]);
-                        double cy = vt.toExportY(data.drawarrtmp[seqIdx][1]);
-                        if (!isPolygon) {
-                            circle.setFrame(cx - radius, cy - radius, symbolDiam, symbolDiam);
-                            g.setColor(fill);
-                            g.fill(circle);
-                            g.setColor(Color.BLACK);
-                            g.setStroke(outlineStroke);
-                            g.draw(circle);
-                        } else {
-                            Path2D.Double path = new Path2D.Double();
-                            for (int k = 0; k < polyPts; k++) {
-                                double px = cx + group.polygon[0][k] * polyScale;
-                                double py = cy + group.polygon[1][k] * polyScale;
-                                if (k == 0) {
-                                    path.moveTo(px, py);
-                                } else {
-                                    path.lineTo(px, py);
-                                }
-                            }
-                            path.closePath();
-                            g.setColor(fill);
-                            g.fill(path);
-                            g.setColor(Color.BLACK);
-                            g.setStroke(outlineStroke);
-                            g.draw(path);
-                        }
-                    }
-                }
-            }
+            drawSymbols(g, data, vt, baseSymbolSize, showGroups, true);
         } finally {
             g.dispose();
         }
         return img;
+    }
+
+    private static void drawSymbols(
+            Graphics2D g,
+            ClusterData data,
+            ViewportTransform vt,
+            double baseSymbolSize,
+            boolean showGroups,
+            boolean highQuality) {
+        double symbolDiam = Math.max(1.5, baseSymbolSize * vt.scale);
+        double radius = symbolDiam * 0.5;
+        float outlineWidth = (float) Math.max(0.6, Math.min(2.2, symbolDiam * 0.12));
+        BasicStroke outlineStroke = new BasicStroke(outlineWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+        g.setStroke(outlineStroke);
+
+        boolean[] inVisibleGroup = computeVisibleGroupMembership(data, showGroups);
+        Ellipse2D.Double circle = highQuality ? new Ellipse2D.Double() : null;
+        int intDiam = Math.max(2, (int) Math.round(symbolDiam));
+        int intHalf = intDiam / 2;
+
+        // 1. Draw ungrouped base points in white with a thin black outline
+        for (int i = 0; i < data.elements; i++) {
+            if (inVisibleGroup[i]) {
+                continue;
+            }
+            double cx = vt.toExportX(data.drawarrtmp[i][0]);
+            double cy = vt.toExportY(data.drawarrtmp[i][1]);
+            if (highQuality) {
+                circle.setFrame(cx - radius, cy - radius, symbolDiam, symbolDiam);
+                g.setColor(Color.WHITE);
+                g.fill(circle);
+                g.setColor(Color.BLACK);
+                g.draw(circle);
+            } else {
+                int ix = (int) Math.round(cx) - intHalf;
+                int iy = (int) Math.round(cy) - intHalf;
+                g.setColor(Color.WHITE);
+                g.fillOval(ix, iy, intDiam, intDiam);
+                g.setColor(Color.BLACK);
+                g.drawOval(ix, iy, intDiam, intDiam);
+            }
+        }
+
+        // 2. Draw visible groups from bottom to top (matching WindowEditGroups order: index 0 on top)
+        if (showGroups && data.seqgroupsvec != null) {
+            for (int gIdx = data.seqgroupsvec.size() - 1; gIdx >= 0; gIdx--) {
+                SequenceGroup group = data.seqgroupsvec.elementAt(gIdx);
+                if (group == null || group.hide || group.sequences == null) {
+                    continue;
+                }
+                Color fill = (group.color != null) ? group.color : Color.RED;
+                boolean isPolygon = group.type != 0
+                        && group.polygon != null
+                        && group.polygon.length >= 3
+                        && group.polygon[2].length > 0
+                        && group.polygon[2][0] >= 3;
+                double polyScale = isPolygon ? computePolygonScale(group.polygon, radius) : 1.0;
+                int polyPts = isPolygon ? group.polygon[2][0] : 0;
+                int[] pxInt = (!highQuality && isPolygon) ? new int[polyPts] : null;
+                int[] pyInt = (!highQuality && isPolygon) ? new int[polyPts] : null;
+
+                for (int j = group.sequences.length - 1; j >= 0; j--) {
+                    int seqIdx = group.sequences[j];
+                    if (seqIdx < 0 || seqIdx >= data.elements) {
+                        continue;
+                    }
+                    double cx = vt.toExportX(data.drawarrtmp[seqIdx][0]);
+                    double cy = vt.toExportY(data.drawarrtmp[seqIdx][1]);
+                    if (!isPolygon) {
+                        if (highQuality) {
+                            circle.setFrame(cx - radius, cy - radius, symbolDiam, symbolDiam);
+                            g.setColor(fill);
+                            g.fill(circle);
+                            g.setColor(Color.BLACK);
+                            g.draw(circle);
+                        } else {
+                            int ix = (int) Math.round(cx) - intHalf;
+                            int iy = (int) Math.round(cy) - intHalf;
+                            g.setColor(fill);
+                            g.fillOval(ix, iy, intDiam, intDiam);
+                            g.setColor(Color.BLACK);
+                            g.drawOval(ix, iy, intDiam, intDiam);
+                        }
+                    } else if (highQuality) {
+                        Path2D.Double path = new Path2D.Double();
+                        for (int k = 0; k < polyPts; k++) {
+                            double px = cx + group.polygon[0][k] * polyScale;
+                            double py = cy + group.polygon[1][k] * polyScale;
+                            if (k == 0) {
+                                path.moveTo(px, py);
+                            } else {
+                                path.lineTo(px, py);
+                            }
+                        }
+                        path.closePath();
+                        g.setColor(fill);
+                        g.fill(path);
+                        g.setColor(Color.BLACK);
+                        g.draw(path);
+                    } else {
+                        for (int k = 0; k < polyPts; k++) {
+                            pxInt[k] = (int) Math.round(cx + group.polygon[0][k] * polyScale);
+                            pyInt[k] = (int) Math.round(cy + group.polygon[1][k] * polyScale);
+                        }
+                        g.setColor(fill);
+                        g.fillPolygon(pxInt, pyInt, polyPts);
+                        g.setColor(Color.BLACK);
+                        g.drawPolygon(pxInt, pyInt, polyPts);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void rasterizeEdgesToBuffer(
+            int[] pixels,
+            int width,
+            int height,
+            int[][] drawOrder,
+            Color[] palette,
+            int[][] drawArr,
+            ViewportTransform vt,
+            boolean antialiased,
+            double lineWidth,
+            int stride) {
+        int step = Math.max(1, stride) * 2;
+        int limit = Math.min(drawOrder.length, palette.length);
+        boolean doublePass = antialiased && lineWidth >= 1.5;
+
+        for (int b = 0; b < limit; b++) {
+            int[] bucket = drawOrder[b];
+            if (bucket == null || bucket.length < 2) {
+                continue;
+            }
+            Color col = palette[b];
+            int alpha = col.getAlpha();
+            if (alpha <= 0) {
+                continue;
+            }
+            int cr = col.getRed();
+            int cg = col.getGreen();
+            int cb = col.getBlue();
+
+            for (int j = bucket.length - 2; j >= 0; j -= step) {
+                int u = bucket[j];
+                int v = bucket[j + 1];
+                double x0 = vt.toExportX(drawArr[u][0]);
+                double y0 = vt.toExportY(drawArr[u][1]);
+                double x1 = vt.toExportX(drawArr[v][0]);
+                double y1 = vt.toExportY(drawArr[v][1]);
+
+                if ((x0 < 0 && x1 < 0) || (x0 >= width && x1 >= width)
+                        || (y0 < 0 && y1 < 0) || (y0 >= height && y1 >= height)) {
+                    continue;
+                }
+                if (antialiased) {
+                    drawWuLine(pixels, width, height, x0, y0, x1, y1, cr, cg, cb, alpha);
+                    if (doublePass) {
+                        if (Math.abs(y1 - y0) > Math.abs(x1 - x0)) {
+                            drawWuLine(pixels, width, height, x0 + 0.85, y0, x1 + 0.85, y1, cr, cg, cb, alpha / 2);
+                        } else {
+                            drawWuLine(pixels, width, height, x0, y0 + 0.85, x1, y1 + 0.85, cr, cg, cb, alpha / 2);
+                        }
+                    }
+                } else {
+                    drawFastBresenhamLine(
+                            pixels, width, height,
+                            (int) Math.round(x0), (int) Math.round(y0),
+                            (int) Math.round(x1), (int) Math.round(y1),
+                            cr, cg, cb, alpha);
+                }
+            }
+        }
+    }
+
+    private static void drawWuLine(
+            int[] pixels,
+            int width,
+            int height,
+            double x0,
+            double y0,
+            double x1,
+            double y1,
+            int cr,
+            int cg,
+            int cb,
+            int baseAlpha) {
+        boolean steep = Math.abs(y1 - y0) > Math.abs(x1 - x0);
+        if (steep) {
+            double t = x0; x0 = y0; y0 = t;
+            t = x1; x1 = y1; y1 = t;
+        }
+        if (x0 > x1) {
+            double t = x0; x0 = x1; x1 = t;
+            t = y0; y0 = y1; y1 = t;
+        }
+        double dx = x1 - x0;
+        double dy = y1 - y0;
+        double gradient = (dx < 1e-6) ? 1.0 : dy / dx;
+
+        double xend = Math.round(x0);
+        double yend = y0 + gradient * (xend - x0);
+        double xgap = 1.0 - fpart(x0 + 0.5);
+        int xpxl1 = (int) xend;
+        int ypxl1 = (int) Math.floor(yend);
+        if (steep) {
+            blendPixel(pixels, width, height, ypxl1, xpxl1, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - fpart(yend)) * xgap));
+            blendPixel(pixels, width, height, ypxl1 + 1, xpxl1, cr, cg, cb, (int) Math.round(baseAlpha * fpart(yend) * xgap));
+        } else {
+            blendPixel(pixels, width, height, xpxl1, ypxl1, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - fpart(yend)) * xgap));
+            blendPixel(pixels, width, height, xpxl1, ypxl1 + 1, cr, cg, cb, (int) Math.round(baseAlpha * fpart(yend) * xgap));
+        }
+        double intery = yend + gradient;
+
+        xend = Math.round(x1);
+        yend = y1 + gradient * (xend - x1);
+        xgap = fpart(x1 + 0.5);
+        int xpxl2 = (int) xend;
+        int ypxl2 = (int) Math.floor(yend);
+        if (steep) {
+            blendPixel(pixels, width, height, ypxl2, xpxl2, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - fpart(yend)) * xgap));
+            blendPixel(pixels, width, height, ypxl2 + 1, xpxl2, cr, cg, cb, (int) Math.round(baseAlpha * fpart(yend) * xgap));
+        } else {
+            blendPixel(pixels, width, height, xpxl2, ypxl2, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - fpart(yend)) * xgap));
+            blendPixel(pixels, width, height, xpxl2, ypxl2 + 1, cr, cg, cb, (int) Math.round(baseAlpha * fpart(yend) * xgap));
+        }
+
+        if (steep) {
+            for (int x = xpxl1 + 1; x < xpxl2; x++) {
+                int y = (int) Math.floor(intery);
+                double f = intery - y;
+                blendPixel(pixels, width, height, y, x, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - f)));
+                blendPixel(pixels, width, height, y + 1, x, cr, cg, cb, (int) Math.round(baseAlpha * f));
+                intery += gradient;
+            }
+        } else {
+            for (int x = xpxl1 + 1; x < xpxl2; x++) {
+                int y = (int) Math.floor(intery);
+                double f = intery - y;
+                blendPixel(pixels, width, height, x, y, cr, cg, cb, (int) Math.round(baseAlpha * (1.0 - f)));
+                blendPixel(pixels, width, height, x, y + 1, cr, cg, cb, (int) Math.round(baseAlpha * f));
+                intery += gradient;
+            }
+        }
+    }
+
+    private static void drawFastBresenhamLine(
+            int[] pixels,
+            int width,
+            int height,
+            int x0,
+            int y0,
+            int x1,
+            int y1,
+            int cr,
+            int cg,
+            int cb,
+            int alpha) {
+        int dx = Math.abs(x1 - x0);
+        int dy = Math.abs(y1 - y0);
+        int sx = (x0 < x1) ? 1 : -1;
+        int sy = (y0 < y1) ? 1 : -1;
+        int err = dx - dy;
+        while (true) {
+            blendPixel(pixels, width, height, x0, y0, cr, cg, cb, alpha);
+            if (x0 == x1 && y0 == y1) {
+                break;
+            }
+            int e2 = err << 1;
+            if (e2 > -dy) {
+                err -= dy;
+                x0 += sx;
+            }
+            if (e2 < dx) {
+                err += dx;
+                y0 += sy;
+            }
+        }
+    }
+
+    private static double fpart(double x) {
+        return x - Math.floor(x);
+    }
+
+    private static void blendPixel(
+            int[] pixels,
+            int width,
+            int height,
+            int x,
+            int y,
+            int cr,
+            int cg,
+            int cb,
+            int alpha) {
+        if (x < 0 || x >= width || y < 0 || y >= height || alpha <= 0) {
+            return;
+        }
+        int idx = y * width + x;
+        if (alpha >= 255) {
+            pixels[idx] = (cr << 16) | (cg << 8) | cb;
+            return;
+        }
+        int inv = 255 - alpha;
+        int dst = pixels[idx];
+        int dr = (dst >> 16) & 0xFF;
+        int dg = (dst >> 8) & 0xFF;
+        int db = dst & 0xFF;
+        int r = (cr * alpha + dr * inv + 127) / 255;
+        int g = (cg * alpha + dg * inv + 127) / 255;
+        int b = (cb * alpha + db * inv + 127) / 255;
+        pixels[idx] = (r << 16) | (g << 8) | b;
     }
 
     public static void exportToPng(
@@ -317,13 +587,14 @@ public final class ClusterImageRenderer {
             }
 
             boolean[] inVisibleGroup = computeVisibleGroupMembership(data, showGroups);
+            // 1. Draw ungrouped base points in white with a thin black outline
             for (int i = 0; i < data.elements; i++) {
                 if (inVisibleGroup[i]) {
                     continue;
                 }
                 double cx = vt.toExportX(data.drawarrtmp[i][0]);
                 double cy = vt.toExportY(data.drawarrtmp[i][1]);
-                pdf.fillAndStrokeCircle(cx, cy, radius, defaultDot, Color.BLACK, outlineWidth);
+                pdf.fillAndStrokeCircle(cx, cy, radius, Color.WHITE, Color.BLACK, outlineWidth);
             }
 
             if (showGroups && data.seqgroupsvec != null) {

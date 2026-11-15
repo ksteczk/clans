@@ -89,7 +89,7 @@ public class DialogGenerateImage extends JDialog {
 
         previewPanel = new PreviewPanel();
         previewPanel.setPreferredSize(new Dimension(480, 420));
-        previewPanel.setBorder(BorderFactory.createTitledBorder("Live Antialiased Preview"));
+        previewPanel.setBorder(BorderFactory.createTitledBorder("Live Preview (Fast, No AA)"));
         add(previewPanel, BorderLayout.CENTER);
 
         JPanel controlsWrapper = new JPanel(new BorderLayout(8, 8));
@@ -354,12 +354,11 @@ public class DialogGenerateImage extends JDialog {
         boolean drawConn = showConnectionsCheckbox.isSelected();
         boolean drawGroups = showGroupsCheckbox.isSelected();
         Color bg = parent.draw_area.innerAreaBackgroundColor;
-        Color dotColor = parent.draw_area.mainColor;
 
         BufferedImage preview;
         synchronized (parent.dataLock) {
             ClusterImageRenderer.ensureDrawOrderAndPositions(parent.data, parent.draw_area);
-            preview = ClusterImageRenderer.renderToImage(
+            preview = ClusterImageRenderer.renderPreviewImage(
                     parent.data,
                     parent.draw_area,
                     pw,
@@ -368,8 +367,7 @@ public class DialogGenerateImage extends JDialog {
                     blacknessBalance,
                     drawConn,
                     drawGroups,
-                    bg,
-                    dotColor);
+                    bg);
         }
         previewPanel.setPreviewImage(preview);
     }

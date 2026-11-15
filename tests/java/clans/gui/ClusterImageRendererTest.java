@@ -88,6 +88,19 @@ public class ClusterImageRendererTest {
         assertTrue(center2.getRed() > 200 && center2.getBlue() < 60,
                 "Visible group 1 polygon should render in RED, got " + center2);
 
+        // Sequence 3 is only in hidden group 2 -> must render as WHITE ungrouped symbol
+        Color center3 = new Color(loaded.getRGB(200, 350));
+        assertTrue(center3.getRed() > 240 && center3.getGreen() > 240 && center3.getBlue() > 240,
+                "Ungrouped sequence should render with WHITE fill, got " + center3);
+
+        // Fast preview should also render ungrouped sequence as WHITE and top group as BLUE
+        BufferedImage preview = ClusterImageRenderer.renderPreviewImage(
+                data, null, 800, 600, 14.0, 1.25, true, true, Color.WHITE);
+        Color prevCenter0 = new Color(preview.getRGB(200, 150));
+        Color prevCenter3 = new Color(preview.getRGB(200, 350));
+        assertTrue(prevCenter0.getBlue() > 200 && prevCenter0.getRed() < 60);
+        assertTrue(prevCenter3.getRed() > 240 && prevCenter3.getGreen() > 240 && prevCenter3.getBlue() > 240);
+
         File pdfFile = new File(tempDir, "export_test.pdf");
         ClusterImageRenderer.exportToPdf(
                 pdfFile, data, null, 1200, 900, 14.0, 1.0, true, true, Color.WHITE, Color.DARK_GRAY);

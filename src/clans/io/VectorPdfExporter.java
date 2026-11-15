@@ -15,11 +15,12 @@ import java.util.zip.DeflaterOutputStream;
 
 /**
  * Lightweight pure-Java vector PDF 1.4 exporter supporting alpha transparency (ExtGState),
- * antialiased vector lines, circles, polygons, and Flate-compressed content streams.
+ * antialiased vector lines, circles, polygons, batched line paths, and Flate-compressed streams.
  */
 public final class VectorPdfExporter {
 
     private static final double KAPPA = 0.5522847498307936;
+    private static final int LINE_BATCH_SIZE = 512;
 
     private final double width;
     private final double height;
@@ -29,23 +30,33 @@ public final class VectorPdfExporter {
     private int lastStrokeRgb = -1;
     private int lastFillRgb = -1;
     private double lastLineWidth = -1.0;
+    private int batchedLineCount = 0;
 
     public VectorPdfExporter(double width, double height, Color background) {
         this.width = Math.max(1.0, width);
         this.height = Math.max(1.0, height);
         if (background != null) {
             setFillColor(background);
-            stream.append(fmt(0)).append(' ').append(fmt(0)).append(' ')
-                  .append(fmt(this.width)).append(' ').append(fmt(this.height))
-                  .append(" re f\n");
+            appendFixed2(stream, 0).append(' ');
+            appendFixed2(stream, 0).append(' ');
+            appendFixed2(stream, this.width).append(' ');
+            appendFixed2(stream, this.height).append(" re f\n");
         }
         stream.append("1 J 1 j\n"); // round line cap and round join
+    }
+
+    private void flushLineBatch() {
+        if (batchedLineCount > 0) {
+            stream.append("S\n");
+            batchedLineCount = 0;
+        }
     }
 
     public void setAlpha(double alpha) {
         int quantized = Math.max(0, Math.min(255, (int) Math.round(alpha * 255.0)));
         String name = alphaStates.computeIfAbsent(quantized, k -> "GS" + alphaStates.size());
         if (!name.equals(currentAlphaName)) {
+            flushLineBatch();
             stream.append('/').append(name).append(" gs\n");
             currentAlphaName = name;
         }
@@ -54,7 +65,8 @@ public final class VectorPdfExporter {
     public void setLineWidth(double lineWidth) {
         double w = Math.max(0.1, lineWidth);
         if (Math.abs(w - lastLineWidth) > 1e-4) {
-            stream.append(fmt(w)).append(" w\n");
+            flushLineBatch();
+            appendFixed2(stream, w).append(" w\n");
             lastLineWidth = w;
         }
     }
@@ -62,9 +74,10 @@ public final class VectorPdfExporter {
     public void setStrokeColor(Color c) {
         int rgb = c.getRGB() & 0x00FFFFFF;
         if (rgb != lastStrokeRgb) {
-            stream.append(fmt(c.getRed() / 255.0)).append(' ')
-                  .append(fmt(c.getGreen() / 255.0)).append(' ')
-                  .append(fmt(c.getBlue() / 255.0)).append(" RG\n");
+            flushLineBatch();
+            appendFixed3(stream, c.getRed() / 255.0).append(' ');
+            appendFixed3(stream, c.getGreen() / 255.0).append(' ');
+            appendFixed3(stream, c.getBlue() / 255.0).append(" RG\n");
             lastStrokeRgb = rgb;
         }
     }
@@ -72,16 +85,26 @@ public final class VectorPdfExporter {
     public void setFillColor(Color c) {
         int rgb = c.getRGB() & 0x00FFFFFF;
         if (rgb != lastFillRgb) {
-            stream.append(fmt(c.getRed() / 255.0)).append(' ')
-                  .append(fmt(c.getGreen() / 255.0)).append(' ')
-                  .append(fmt(c.getBlue() / 255.0)).append(" rg\n");
+            flushLineBatch();
+            appendFixed3(stream, c.getRed() / 255.0).append(' ');
+            appendFixed3(stream, c.getGreen() / 255.0).append(' ');
+            appendFixed3(stream, c.getBlue() / 255.0).append(" rg\n");
             lastFillRgb = rgb;
         }
     }
 
     public void drawLine(double x1, double y1, double x2, double y2) {
-        stream.append(fmt(x1)).append(' ').append(fmt(toPdfY(y1))).append(" m ")
-              .append(fmt(x2)).append(' ').append(fmt(toPdfY(y2))).append(" l S\n");
+        if (Math.abs(x2 - x1) < 0.02 && Math.abs(y2 - y1) < 0.02) {
+            return;
+        }
+        appendFixed2(stream, x1).append(' ');
+        appendFixed2(stream, toPdfY(y1)).append(" m ");
+        appendFixed2(stream, x2).append(' ');
+        appendFixed2(stream, toPdfY(y2)).append(" l\n");
+        batchedLineCount++;
+        if (batchedLineCount >= LINE_BATCH_SIZE) {
+            flushLineBatch();
+        }
     }
 
     public void fillAndStrokeCircle(
@@ -94,6 +117,7 @@ public final class VectorPdfExporter {
         if (radius <= 0) {
             return;
         }
+        flushLineBatch();
         double py = toPdfY(cy);
         double k = radius * KAPPA;
         setAlpha(fill.getAlpha() / 255.0);
@@ -101,19 +125,34 @@ public final class VectorPdfExporter {
         setStrokeColor(stroke);
         setLineWidth(strokeWidth);
 
-        stream.append(fmt(cx + radius)).append(' ').append(fmt(py)).append(" m\n")
-              .append(fmt(cx + radius)).append(' ').append(fmt(py + k)).append(' ')
-              .append(fmt(cx + k)).append(' ').append(fmt(py + radius)).append(' ')
-              .append(fmt(cx)).append(' ').append(fmt(py + radius)).append(" c\n")
-              .append(fmt(cx - k)).append(' ').append(fmt(py + radius)).append(' ')
-              .append(fmt(cx - radius)).append(' ').append(fmt(py + k)).append(' ')
-              .append(fmt(cx - radius)).append(' ').append(fmt(py)).append(" c\n")
-              .append(fmt(cx - radius)).append(' ').append(fmt(py - k)).append(' ')
-              .append(fmt(cx - k)).append(' ').append(fmt(py - radius)).append(' ')
-              .append(fmt(cx)).append(' ').append(fmt(py - radius)).append(" c\n")
-              .append(fmt(cx + k)).append(' ').append(fmt(py - radius)).append(' ')
-              .append(fmt(cx + radius)).append(' ').append(fmt(py - k)).append(' ')
-              .append(fmt(cx + radius)).append(' ').append(fmt(py)).append(" c B\n");
+        appendCoordPair(cx + radius, py, " m\n");
+        appendCubic(cx + radius, py + k, cx + k, py + radius, cx, py + radius);
+        appendCubic(cx - k, py + radius, cx - radius, py + k, cx - radius, py);
+        appendCubic(cx - radius, py - k, cx - k, py - radius, cx, py - radius);
+        appendCubic(cx + k, py - radius, cx + radius, py - k, cx + radius, py);
+        stream.append("B\n");
+    }
+
+    private void appendCoordPair(double x, double y, String suffix) {
+        appendFixed2(stream, x);
+        stream.append(' ');
+        appendFixed2(stream, y);
+        stream.append(suffix);
+    }
+
+    private void appendCubic(double x1, double y1, double x2, double y2, double x3, double y3) {
+        appendFixed2(stream, x1);
+        stream.append(' ');
+        appendFixed2(stream, y1);
+        stream.append(' ');
+        appendFixed2(stream, x2);
+        stream.append(' ');
+        appendFixed2(stream, y2);
+        stream.append(' ');
+        appendFixed2(stream, x3);
+        stream.append(' ');
+        appendFixed2(stream, y3);
+        stream.append(" c\n");
     }
 
     public void fillAndStrokePolygon(
@@ -126,19 +165,21 @@ public final class VectorPdfExporter {
         if (n < 3) {
             return;
         }
+        flushLineBatch();
         setAlpha(fill.getAlpha() / 255.0);
         setFillColor(fill);
         setStrokeColor(stroke);
         setLineWidth(strokeWidth);
 
-        stream.append(fmt(xs[0])).append(' ').append(fmt(toPdfY(ys[0]))).append(" m ");
+        appendCoordPair(xs[0], toPdfY(ys[0]), " m ");
         for (int i = 1; i < n; i++) {
-            stream.append(fmt(xs[i])).append(' ').append(fmt(toPdfY(ys[i]))).append(" l ");
+            appendCoordPair(xs[i], toPdfY(ys[i]), " l ");
         }
         stream.append("h B\n");
     }
 
     public void writeTo(File file) throws IOException {
+        flushLineBatch();
         byte[] rawContent = stream.toString().getBytes(StandardCharsets.US_ASCII);
         ByteArrayOutputStream compressed = new ByteArrayOutputStream();
         try (DeflaterOutputStream deflater = new DeflaterOutputStream(compressed)) {
@@ -147,12 +188,9 @@ public final class VectorPdfExporter {
         byte[] contentBytes = compressed.toByteArray();
 
         List<byte[]> objects = new ArrayList<>();
-        // 1: Catalog
         objects.add("<< /Type /Catalog /Pages 2 0 R >>".getBytes(StandardCharsets.US_ASCII));
-        // 2: Pages
         objects.add("<< /Type /Pages /Kids [3 0 R] /Count 1 >>".getBytes(StandardCharsets.US_ASCII));
 
-        // 3: Page (references 4 0 R content, ExtGState starting at object 5)
         StringBuilder extDict = new StringBuilder();
         int gsObjId = 5;
         List<byte[]> gsObjects = new ArrayList<>();
@@ -166,11 +204,10 @@ public final class VectorPdfExporter {
 
         String pageObj = String.format(
                 Locale.ROOT,
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %s %s] /Resources << /ExtGState << %s>> >> /Contents 4 0 R >>",
-                fmt(width), fmt(height), extDict.toString());
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.3f %.3f] /Resources << /ExtGState << %s>> >> /Contents 4 0 R >>",
+                width, height, extDict.toString());
         objects.add(pageObj.getBytes(StandardCharsets.US_ASCII));
 
-        // 4: Content stream
         ByteArrayOutputStream contentObj = new ByteArrayOutputStream();
         byte[] header = ("<< /Length " + contentBytes.length + " /Filter /FlateDecode >>\nstream\n")
                 .getBytes(StandardCharsets.US_ASCII);
@@ -179,7 +216,6 @@ public final class VectorPdfExporter {
         contentObj.write("\nendstream".getBytes(StandardCharsets.US_ASCII));
         objects.add(contentObj.toByteArray());
 
-        // 5+: ExtGState objects
         objects.addAll(gsObjects);
 
         try (FileOutputStream out = new FileOutputStream(file)) {
@@ -213,7 +249,44 @@ public final class VectorPdfExporter {
         return height - y;
     }
 
-    private static String fmt(double val) {
-        return String.format(Locale.ROOT, "%.3f", val);
+    private static StringBuilder appendFixed2(StringBuilder sb, double val) {
+        long scaled = Math.round(val * 100.0);
+        if (scaled < 0) {
+            sb.append('-');
+            scaled = -scaled;
+        }
+        long whole = scaled / 100L;
+        long frac = scaled % 100L;
+        sb.append(whole);
+        if (frac != 0L) {
+            sb.append('.');
+            if (frac < 10L) {
+                sb.append('0');
+            }
+            sb.append(frac);
+        }
+        return sb;
+    }
+
+    private static StringBuilder appendFixed3(StringBuilder sb, double val) {
+        long scaled = Math.round(val * 1000.0);
+        if (scaled < 0) {
+            sb.append('-');
+            scaled = -scaled;
+        }
+        long whole = scaled / 1000L;
+        long frac = scaled % 1000L;
+        sb.append(whole);
+        if (frac != 0L) {
+            sb.append('.');
+            if (frac < 100L) {
+                sb.append('0');
+            }
+            if (frac < 10L) {
+                sb.append('0');
+            }
+            sb.append(frac);
+        }
+        return sb;
     }
 }
