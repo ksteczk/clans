@@ -186,6 +186,53 @@ public class ConnectionRenderStyleTest {
         assertTrue(fastAlphaMs >= 0 && opaqueMs >= 0);
     }
 
+    @Test
+    void superfamilyAdaptiveModeMaximizesContrastForSkewedDatasetsAndFormatsLegend() {
+        float maxNegLn = (float) -Math.log(1e-180);
+        MinimalAttractionValue[] edges = new MinimalAttractionValue[1000];
+        // 950 weak/moderate superfamily edges in 1e-5 .. 1e-10
+        for (int i = 0; i < 950; i++) {
+            double exp = -5.0 - 5.0 * ((double) i / 949.0);
+            float att = (float) ((-exp * Math.log(10.0)) / maxNegLn);
+            edges[i] = new MinimalAttractionValue(i, i + 1, att);
+        }
+        // 50 strong outlier edges in 1e-50 .. 1e-180
+        for (int i = 950; i < 1000; i++) {
+            double exp = -50.0 - 130.0 * ((double) (i - 950) / 49.0);
+            float att = (float) ((-exp * Math.log(10.0)) / maxNegLn);
+            edges[i] = new MinimalAttractionValue(i, i + 1, att);
+        }
+
+        int[][] linearBins = ConnectionRenderStyle.binConnections(
+                edges, 10, ConnectionRenderStyle.ScalingMode.LINEAR,
+                1e-4, false, maxNegLn, 0f, null);
+        int[][] adaptiveBins = ConnectionRenderStyle.binConnections(
+                edges, 10, ConnectionRenderStyle.ScalingMode.SUPERFAMILY_ADAPTIVE,
+                1e-4, false, maxNegLn, 0f, null);
+
+        // In linear mode, all 950 weak/moderate edges collapse into bin 0
+        assertEquals(950, linearBins[0].length / 2);
+
+        // In Superfamily Adaptive mode, those 950 edges spread across at least 5 distinct bins
+        int nonEmptyLowerBins = 0;
+        for (int b = 0; b < 9; b++) {
+            if (adaptiveBins[b].length > 0) {
+                nonEmptyLowerBins++;
+            }
+        }
+        assertTrue(nonEmptyLowerBins >= 5,
+                "Adaptive mode should spread superfamily edges across multiple bins, got " + nonEmptyLowerBins);
+        assertTrue(adaptiveBins[9].length > 0, "Strongest edges should still populate top bin 9");
+
+        ConnectionRenderStyle.LegendInfo legend = ConnectionRenderStyle.computeLegendInfo(
+                edges, 10, ConnectionRenderStyle.ScalingMode.SUPERFAMILY_ADAPTIVE,
+                1e-4, false, maxNegLn, 0f, null);
+        assertTrue(legend.title.contains("Adaptive / Superfamily"));
+        assertNotNull(legend.boundaryLabels[0]);
+        assertFalse(legend.boundaryLabels[0].isEmpty());
+        assertTrue(legend.boundaryLabels[0].startsWith("1e-"), "Expected E-value label, got " + legend.boundaryLabels[0]);
+    }
+
     private static void drawBatchG2d(Graphics2D g, Color color, int[][] drawArr, int edgeCount) {
         g.setColor(Color.WHITE);
         g.fillRect(0, 0, 1000, 800);

@@ -1,14 +1,33 @@
 package clans.gui;
 
 import java.awt.Color;
+import java.util.Locale;
 
 import clans.model.proteins.MinimalAttractionValue;
 
 /**
- * Encapsulates visual scaling, alpha-blended palette generation, and LOD thresholds
- * for connection rendering without mutating physics attraction values.
+ * Encapsulates visual scaling, alpha-blended palette generation, adaptive superfamily
+ * quantile equalization, legend formatting, and LOD thresholds for connection rendering
+ * without mutating physics attraction values.
  */
 public final class ConnectionRenderStyle {
+
+    public enum ScalingMode {
+        SUPERFAMILY_ADAPTIVE("Adaptive / Superfamily (Quantile)"),
+        POWER_CONTRAST("Power contrast (-log10)"),
+        LINEAR("Linear (-log10)"),
+        CUSTOM("Custom cutoffs");
+
+        private final String label;
+
+        ScalingMode(String label) {
+            this.label = label;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+    }
 
     public enum OpacityPreset {
         OPAQUE("100% (Opaque)", 255, 255),
@@ -40,30 +59,52 @@ public final class ConnectionRenderStyle {
         }
     }
 
+    public static final class LegendInfo {
+        public final String title;
+        public final String[] boundaryLabels;
+
+        public LegendInfo(String title, String[] boundaryLabels) {
+            this.title = title;
+            this.boundaryLabels = boundaryLabels;
+        }
+    }
+
     public static final float DEFAULT_CONTRAST_GAMMA = 0.65f;
     public static final int LOD_OPAQUE_EDGE_THRESHOLD = 50_000;
     public static final int LOD_HIDE_EDGES_THRESHOLD = 250_000;
     public static final int LOD_RESTORE_DELAY_MS = 2000;
+    private static final int HISTOGRAM_BINS = 2048;
 
-    private boolean autoScaleToThreshold = true;
-    private boolean powerCompression = true;
+    private ScalingMode scalingMode = ScalingMode.SUPERFAMILY_ADAPTIVE;
     private OpacityPreset opacityPreset = OpacityPreset.BALANCED;
     private boolean autoOptimizeOnRotate = true;
 
+    public ScalingMode getScalingMode() {
+        return scalingMode;
+    }
+
+    public void setScalingMode(ScalingMode scalingMode) {
+        this.scalingMode = (scalingMode != null) ? scalingMode : ScalingMode.SUPERFAMILY_ADAPTIVE;
+    }
+
     public boolean isAutoScaleToThreshold() {
-        return autoScaleToThreshold;
+        return scalingMode != ScalingMode.CUSTOM;
     }
 
     public void setAutoScaleToThreshold(boolean autoScaleToThreshold) {
-        this.autoScaleToThreshold = autoScaleToThreshold;
+        if (!autoScaleToThreshold) {
+            this.scalingMode = ScalingMode.CUSTOM;
+        } else if (this.scalingMode == ScalingMode.CUSTOM) {
+            this.scalingMode = ScalingMode.SUPERFAMILY_ADAPTIVE;
+        }
     }
 
     public boolean isPowerCompression() {
-        return powerCompression;
+        return scalingMode == ScalingMode.POWER_CONTRAST;
     }
 
     public void setPowerCompression(boolean powerCompression) {
-        this.powerCompression = powerCompression;
+        this.scalingMode = powerCompression ? ScalingMode.POWER_CONTRAST : ScalingMode.LINEAR;
     }
 
     public OpacityPreset getOpacityPreset() {
@@ -193,7 +234,6 @@ public final class ConnectionRenderStyle {
                 int x1 = drawArr[v][0] + offsetX;
                 int y1 = drawArr[v][1] + offsetY;
 
-                // Quick reject if completely outside viewport
                 if ((x0 < 0 && x1 < 0) || (x0 > maxX && x1 > maxX)
                         || (y0 < 0 && y1 < 0) || (y0 > maxY && y1 > maxY)) {
                     continue;
@@ -222,7 +262,6 @@ public final class ConnectionRenderStyle {
             int srcG,
             int srcB,
             int opaqueRgb) {
-        // Cohen-Sutherland clip to [0, maxX] x [0, maxY]
         int code0 = outCode(x0, y0, maxX, maxY);
         int code1 = outCode(x1, y1, maxX, maxY);
         while (true) {
@@ -235,16 +274,16 @@ public final class ConnectionRenderStyle {
             int codeOut = (code0 != 0) ? code0 : code1;
             int x = 0;
             int y = 0;
-            if ((codeOut & 8) != 0) { // top (y > maxY)
+            if ((codeOut & 8) != 0) {
                 x = x0 + (int) ((long) (x1 - x0) * (maxY - y0) / (y1 - y0));
                 y = maxY;
-            } else if ((codeOut & 4) != 0) { // bottom (y < 0)
+            } else if ((codeOut & 4) != 0) {
                 x = x0 + (int) ((long) (x1 - x0) * (-y0) / (y1 - y0));
                 y = 0;
-            } else if ((codeOut & 2) != 0) { // right (x > maxX)
+            } else if ((codeOut & 2) != 0) {
                 y = y0 + (int) ((long) (y1 - y0) * (maxX - x0) / (x1 - x0));
                 x = maxX;
-            } else { // left (x < 0)
+            } else {
                 y = y0 + (int) ((long) (y1 - y0) * (-x0) / (x1 - x0));
                 x = 0;
             }
@@ -336,6 +375,25 @@ public final class ConnectionRenderStyle {
             float p2attfactor,
             float p2attoffset,
             float[] customCutoffs) {
+        ScalingMode mode = !autoScaleToThreshold
+                ? ScalingMode.CUSTOM
+                : (powerCompression ? ScalingMode.POWER_CONTRAST : ScalingMode.LINEAR);
+        return binConnections(
+                attvals, colornum, mode, pvalueThreshold, usescval, p2attfactor, p2attoffset, customCutoffs);
+    }
+
+    /**
+     * Bins visible edges into color buckets using the specified {@link ScalingMode}.
+     */
+    public static int[][] binConnections(
+            MinimalAttractionValue[] attvals,
+            int colornum,
+            ScalingMode mode,
+            double pvalueThreshold,
+            boolean usescval,
+            float p2attfactor,
+            float p2attoffset,
+            float[] customCutoffs) {
         int[][] retarr = new int[colornum][];
         if (attvals == null || attvals.length == 0 || colornum <= 0) {
             for (int i = 0; i < colornum; i++) {
@@ -344,40 +402,17 @@ public final class ConnectionRenderStyle {
             return retarr;
         }
 
-        if (!autoScaleToThreshold) {
+        if (mode == ScalingMode.CUSTOM) {
             return binWithCustomCutoffs(attvals, colornum, customCutoffs);
         }
 
-        float sMin;
-        float sMax;
-        if (!usescval && p2attfactor > 0f) {
-            float thresholdLog = (pvalueThreshold > 0.0 && pvalueThreshold < 1.0)
-                    ? (float) -Math.log(pvalueThreshold)
-                    : p2attoffset;
-            sMin = Math.max(p2attoffset, thresholdLog);
-            sMax = p2attoffset + p2attfactor;
-        } else {
-            float minPositive = Float.MAX_VALUE;
-            float maxPositive = -Float.MAX_VALUE;
-            for (int i = attvals.length; --i >= 0;) {
-                float att = attvals[i].att;
-                if (att > 0f) {
-                    if (att < minPositive) {
-                        minPositive = att;
-                    }
-                    if (att > maxPositive) {
-                        maxPositive = att;
-                    }
-                }
-            }
-            if (minPositive == Float.MAX_VALUE) {
-                sMin = 0f;
-                sMax = 1f;
-            } else {
-                sMin = minPositive;
-                sMax = maxPositive;
-            }
-        }
+        float[] bounds = computeScoreBounds(attvals, pvalueThreshold, usescval, p2attfactor, p2attoffset);
+        float sMin = bounds[0];
+        float sMax = bounds[1];
+
+        float[] adaptiveCdf = (mode == ScalingMode.SUPERFAMILY_ADAPTIVE)
+                ? buildAdaptiveCdf(attvals, usescval, p2attfactor, p2attoffset, sMin, sMax)
+                : null;
 
         int[] counts = new int[colornum];
         for (int i = attvals.length; --i >= 0;) {
@@ -385,8 +420,8 @@ public final class ConnectionRenderStyle {
             if (att <= 0f) {
                 continue;
             }
-            int bucket = bucketForAutoScaledEdge(
-                    att, colornum, powerCompression, usescval, p2attfactor, p2attoffset, sMin, sMax);
+            int bucket = bucketForScaledEdge(
+                    att, colornum, mode, usescval, p2attfactor, p2attoffset, sMin, sMax, adaptiveCdf);
             counts[bucket]++;
         }
 
@@ -400,8 +435,8 @@ public final class ConnectionRenderStyle {
             if (att <= 0f) {
                 continue;
             }
-            int bucket = bucketForAutoScaledEdge(
-                    att, colornum, powerCompression, usescval, p2attfactor, p2attoffset, sMin, sMax);
+            int bucket = bucketForScaledEdge(
+                    att, colornum, mode, usescval, p2attfactor, p2attoffset, sMin, sMax, adaptiveCdf);
             int p = writePos[bucket];
             retarr[bucket][p] = attvals[i].query;
             retarr[bucket][p + 1] = attvals[i].hit;
@@ -411,16 +446,184 @@ public final class ConnectionRenderStyle {
         return retarr;
     }
 
-    static int bucketForAutoScaledEdge(
-            float att,
+    /**
+     * Computes human-readable legend title and boundary tick labels matching the active scaling mode.
+     */
+    public static LegendInfo computeLegendInfo(
+            MinimalAttractionValue[] attvals,
             int colornum,
-            boolean powerCompression,
+            ScalingMode mode,
+            double pvalueThreshold,
+            boolean usescval,
+            float p2attfactor,
+            float p2attoffset,
+            float[] customCutoffs) {
+        String title = (usescval ? "Edge score (" : "Edge E/P-value (") + mode.getLabel() + ")";
+        String[] labels = new String[colornum + 1];
+        if (attvals == null || attvals.length == 0 || colornum <= 0) {
+            for (int i = 0; i <= colornum; i++) {
+                labels[i] = "";
+            }
+            return new LegendInfo(title, labels);
+        }
+
+        if (mode == ScalingMode.CUSTOM && customCutoffs != null && customCutoffs.length >= colornum) {
+            for (int i = 0; i < colornum; i++) {
+                labels[i] = formatAttValue(customCutoffs[i], usescval, p2attfactor, p2attoffset);
+            }
+            labels[colornum] = formatAttValue(1.0f, usescval, p2attfactor, p2attoffset);
+            return new LegendInfo(title, labels);
+        }
+
+        float[] bounds = computeScoreBounds(attvals, pvalueThreshold, usescval, p2attfactor, p2attoffset);
+        float sMin = bounds[0];
+        float sMax = bounds[1];
+        float[] adaptiveCdf = (mode == ScalingMode.SUPERFAMILY_ADAPTIVE)
+                ? buildAdaptiveCdf(attvals, usescval, p2attfactor, p2attoffset, sMin, sMax)
+                : null;
+
+        float[] minAttInBin = new float[colornum];
+        float[] maxAttInBin = new float[colornum];
+        java.util.Arrays.fill(minAttInBin, Float.MAX_VALUE);
+        java.util.Arrays.fill(maxAttInBin, -Float.MAX_VALUE);
+
+        for (int i = attvals.length; --i >= 0;) {
+            float att = attvals[i].att;
+            if (att <= 0f) {
+                continue;
+            }
+            int b = bucketForScaledEdge(
+                    att, colornum, mode, usescval, p2attfactor, p2attoffset, sMin, sMax, adaptiveCdf);
+            if (att < minAttInBin[b]) {
+                minAttInBin[b] = att;
+            }
+            if (att > maxAttInBin[b]) {
+                maxAttInBin[b] = att;
+            }
+        }
+
+        float lastValid = 0f;
+        for (int i = 0; i < colornum; i++) {
+            if (minAttInBin[i] != Float.MAX_VALUE) {
+                labels[i] = formatAttValue(minAttInBin[i], usescval, p2attfactor, p2attoffset);
+                lastValid = maxAttInBin[i];
+            } else {
+                labels[i] = "";
+            }
+        }
+        labels[colornum] = (lastValid > 0f)
+                ? formatAttValue(lastValid, usescval, p2attfactor, p2attoffset)
+                : "";
+        return new LegendInfo(title, labels);
+    }
+
+    private static String formatAttValue(float att, boolean usescval, float p2attfactor, float p2attoffset) {
+        if (!usescval && p2attfactor > 0f) {
+            if (att >= 0.99999f) {
+                return "0";
+            }
+            double negLn = att * p2attfactor + p2attoffset;
+            double log10Val = -negLn / Math.log(10.0);
+            if (log10Val > -0.01) {
+                return "1";
+            }
+            long exp = (long) Math.floor(log10Val);
+            double mantissa = Math.pow(10.0, log10Val - exp);
+            if (mantissa >= 9.5) {
+                mantissa = 1.0;
+                exp++;
+            }
+            if (Math.abs(mantissa - 1.0) < 0.15) {
+                return "1e" + exp;
+            }
+            return String.format(Locale.ROOT, "%.0fe%d", mantissa, exp);
+        }
+        return String.format(Locale.ROOT, "%.2g", att);
+    }
+
+    private static float[] computeScoreBounds(
+            MinimalAttractionValue[] attvals,
+            double pvalueThreshold,
+            boolean usescval,
+            float p2attfactor,
+            float p2attoffset) {
+        if (!usescval && p2attfactor > 0f) {
+            float thresholdLog = (pvalueThreshold > 0.0 && pvalueThreshold < 1.0)
+                    ? (float) -Math.log(pvalueThreshold)
+                    : p2attoffset;
+            float sMin = Math.max(p2attoffset, thresholdLog);
+            float sMax = p2attoffset + p2attfactor;
+            return new float[] { sMin, sMax };
+        }
+        float minPositive = Float.MAX_VALUE;
+        float maxPositive = -Float.MAX_VALUE;
+        for (int i = attvals.length; --i >= 0;) {
+            float att = attvals[i].att;
+            if (att > 0f) {
+                if (att < minPositive) {
+                    minPositive = att;
+                }
+                if (att > maxPositive) {
+                    maxPositive = att;
+                }
+            }
+        }
+        if (minPositive == Float.MAX_VALUE) {
+            return new float[] { 0f, 1f };
+        }
+        return new float[] { minPositive, maxPositive };
+    }
+
+    private static float[] buildAdaptiveCdf(
+            MinimalAttractionValue[] attvals,
             boolean usescval,
             float p2attfactor,
             float p2attoffset,
             float sMin,
             float sMax) {
-        float t = computeVisualScore(att, powerCompression, usescval, p2attfactor, p2attoffset, sMin, sMax);
+        int[] hist = new int[HISTOGRAM_BINS];
+        int total = 0;
+        for (int i = attvals.length; --i >= 0;) {
+            float att = attvals[i].att;
+            if (att <= 0f) {
+                continue;
+            }
+            float lin = computeLinearNormalized(att, usescval, p2attfactor, p2attoffset, sMin, sMax);
+            int h = Math.min(HISTOGRAM_BINS - 1, Math.max(0, (int) (lin * (HISTOGRAM_BINS - 1))));
+            hist[h]++;
+            total++;
+        }
+        float[] cdf = new float[HISTOGRAM_BINS];
+        if (total <= 0) {
+            return cdf;
+        }
+        int running = 0;
+        for (int i = 0; i < HISTOGRAM_BINS; i++) {
+            int count = hist[i];
+            float mid = running + count * 0.5f;
+            cdf[i] = mid / total;
+            running += count;
+        }
+        return cdf;
+    }
+
+    static int bucketForScaledEdge(
+            float att,
+            int colornum,
+            ScalingMode mode,
+            boolean usescval,
+            float p2attfactor,
+            float p2attoffset,
+            float sMin,
+            float sMax,
+            float[] adaptiveCdf) {
+        float t = computeLinearNormalized(att, usescval, p2attfactor, p2attoffset, sMin, sMax);
+        if (mode == ScalingMode.SUPERFAMILY_ADAPTIVE && adaptiveCdf != null) {
+            int h = Math.min(HISTOGRAM_BINS - 1, Math.max(0, (int) (t * (HISTOGRAM_BINS - 1))));
+            t = 0.85f * adaptiveCdf[h] + 0.15f * t;
+        } else if (mode == ScalingMode.POWER_CONTRAST && t > 0f && t < 1f) {
+            t = (float) Math.pow(t, DEFAULT_CONTRAST_GAMMA);
+        }
         int bucket = (int) (t * colornum);
         if (bucket >= colornum) {
             bucket = colornum - 1;
@@ -438,32 +641,36 @@ public final class ConnectionRenderStyle {
             float p2attoffset,
             float sMin,
             float sMax) {
-        float t;
-        if (!usescval && p2attfactor > 0f) {
-            if (att >= 1.0f) {
-                t = 1.0f;
-            } else {
-                float rawScore = att * p2attfactor + p2attoffset;
-                float span = sMax - sMin;
-                if (span <= 1e-6f) {
-                    t = clamp01(att);
-                } else {
-                    t = clamp01((rawScore - sMin) / span);
-                }
-            }
-        } else {
-            float span = sMax - sMin;
-            if (span <= 1e-6f) {
-                t = 1.0f;
-            } else {
-                t = clamp01((att - sMin) / span);
-            }
-        }
-
+        float t = computeLinearNormalized(att, usescval, p2attfactor, p2attoffset, sMin, sMax);
         if (powerCompression && t > 0f && t < 1f) {
             t = (float) Math.pow(t, DEFAULT_CONTRAST_GAMMA);
         }
         return t;
+    }
+
+    private static float computeLinearNormalized(
+            float att,
+            boolean usescval,
+            float p2attfactor,
+            float p2attoffset,
+            float sMin,
+            float sMax) {
+        if (!usescval && p2attfactor > 0f) {
+            if (att >= 1.0f) {
+                return 1.0f;
+            }
+            float rawScore = att * p2attfactor + p2attoffset;
+            float span = sMax - sMin;
+            if (span <= 1e-6f) {
+                return clamp01(att);
+            }
+            return clamp01((rawScore - sMin) / span);
+        }
+        float span = sMax - sMin;
+        if (span <= 1e-6f) {
+            return 1.0f;
+        }
+        return clamp01((att - sMin) / span);
     }
 
     private static float clamp01(float val) {

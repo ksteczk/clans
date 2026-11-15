@@ -1118,8 +1118,7 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 		return ConnectionRenderStyle.binConnections(
 				myattvals,
 				colornum,
-				connectionRenderStyle.isAutoScaleToThreshold(),
-				connectionRenderStyle.isPowerCompression(),
+				connectionRenderStyle.getScalingMode(),
 				data.pvalue_threshold,
 				data.usescval,
 				data.p2attfactor,

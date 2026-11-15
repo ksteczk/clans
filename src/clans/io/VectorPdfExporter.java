@@ -178,6 +178,69 @@ public final class VectorPdfExporter {
         stream.append("h B\n");
     }
 
+    public void fillRect(double x, double y, double w, double h, Color fill) {
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        flushLineBatch();
+        setAlpha(fill.getAlpha() / 255.0);
+        setFillColor(fill);
+        appendFixed2(stream, x);
+        stream.append(' ');
+        appendFixed2(stream, toPdfY(y + h));
+        stream.append(' ');
+        appendFixed2(stream, w);
+        stream.append(' ');
+        appendFixed2(stream, h);
+        stream.append(" re f\n");
+    }
+
+    public void strokeRect(double x, double y, double w, double h, Color stroke, double strokeWidth) {
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        flushLineBatch();
+        setAlpha(stroke.getAlpha() / 255.0);
+        setStrokeColor(stroke);
+        setLineWidth(strokeWidth);
+        appendFixed2(stream, x);
+        stream.append(' ');
+        appendFixed2(stream, toPdfY(y + h));
+        stream.append(' ');
+        appendFixed2(stream, w);
+        stream.append(' ');
+        appendFixed2(stream, h);
+        stream.append(" re S\n");
+    }
+
+    public void drawText(String text, double x, double y, double fontSize, Color color) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        flushLineBatch();
+        setAlpha(color.getAlpha() / 255.0);
+        setFillColor(color);
+        stream.append("BT /F1 ");
+        appendFixed2(stream, fontSize);
+        stream.append(" Tf ");
+        appendFixed2(stream, x);
+        stream.append(' ');
+        appendFixed2(stream, toPdfY(y));
+        stream.append(" Td (");
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch == '(' || ch == ')' || ch == '\\') {
+                stream.append('\\');
+            }
+            if (ch >= 32 && ch <= 126) {
+                stream.append(ch);
+            } else {
+                stream.append(' ');
+            }
+        }
+        stream.append(") Tj ET\n");
+    }
+
     public void writeTo(File file) throws IOException {
         flushLineBatch();
         byte[] rawContent = stream.toString().getBytes(StandardCharsets.US_ASCII);
@@ -192,7 +255,7 @@ public final class VectorPdfExporter {
         objects.add("<< /Type /Pages /Kids [3 0 R] /Count 1 >>".getBytes(StandardCharsets.US_ASCII));
 
         StringBuilder extDict = new StringBuilder();
-        int gsObjId = 5;
+        int gsObjId = 6;
         List<byte[]> gsObjects = new ArrayList<>();
         for (Map.Entry<Integer, String> entry : alphaStates.entrySet()) {
             double a = entry.getKey() / 255.0;
@@ -204,7 +267,7 @@ public final class VectorPdfExporter {
 
         String pageObj = String.format(
                 Locale.ROOT,
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.3f %.3f] /Resources << /ExtGState << %s>> >> /Contents 4 0 R >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.3f %.3f] /Resources << /Font << /F1 5 0 R >> /ExtGState << %s>> >> /Contents 4 0 R >>",
                 width, height, extDict.toString());
         objects.add(pageObj.getBytes(StandardCharsets.US_ASCII));
 
@@ -215,6 +278,9 @@ public final class VectorPdfExporter {
         contentObj.write(contentBytes);
         contentObj.write("\nendstream".getBytes(StandardCharsets.US_ASCII));
         objects.add(contentObj.toByteArray());
+
+        // 5: Standard Type1 Helvetica font for vector legend labels
+        objects.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".getBytes(StandardCharsets.US_ASCII));
 
         objects.addAll(gsObjects);
 

@@ -109,6 +109,7 @@ public class ClusterImageRendererTest {
         assertTrue(pdfText.startsWith("%PDF-1.4"));
         assertTrue(pdfText.contains("/MediaBox [0 0 1200.000 900.000]"));
         assertTrue(pdfText.contains("/ExtGState"));
+        assertTrue(pdfText.contains("/Helvetica"));
         assertTrue(pdfText.contains("/Filter /FlateDecode"));
         assertTrue(pdfText.contains("%%EOF"));
     }

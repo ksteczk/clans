@@ -114,6 +114,22 @@ public final class ClusterImageRenderer {
             boolean showConnections,
             boolean showGroups,
             Color bgColor) {
+        return renderPreviewImage(
+                data, drawArea, targetW, targetH, baseSymbolSize, blacknessBalance,
+                showConnections, showGroups, showConnections, bgColor);
+    }
+
+    public static BufferedImage renderPreviewImage(
+            ClusterData data,
+            DrawArea drawArea,
+            int targetW,
+            int targetH,
+            double baseSymbolSize,
+            double blacknessBalance,
+            boolean showConnections,
+            boolean showGroups,
+            boolean showLegend,
+            Color bgColor) {
         int w = Math.max(1, targetW);
         int h = Math.max(1, targetH);
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
@@ -148,6 +164,9 @@ public final class ClusterImageRenderer {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
             g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_SPEED);
             drawSymbols(g, data, vt, baseSymbolSize, showGroups, false);
+            if (showConnections && showLegend) {
+                drawConnectionLegendJava2D(g, data, drawArea, w, h, blacknessBalance, background);
+            }
         } finally {
             g.dispose();
         }
@@ -163,6 +182,23 @@ public final class ClusterImageRenderer {
             double blacknessBalance,
             boolean showConnections,
             boolean showGroups,
+            Color bgColor,
+            Color dotColor) {
+        return renderToImage(
+                data, drawArea, targetW, targetH, baseSymbolSize, blacknessBalance,
+                showConnections, showGroups, showConnections, bgColor, dotColor);
+    }
+
+    public static BufferedImage renderToImage(
+            ClusterData data,
+            DrawArea drawArea,
+            int targetW,
+            int targetH,
+            double baseSymbolSize,
+            double blacknessBalance,
+            boolean showConnections,
+            boolean showGroups,
+            boolean showLegend,
             Color bgColor,
             Color dotColor) {
         int w = Math.max(1, targetW);
@@ -196,6 +232,9 @@ public final class ClusterImageRenderer {
             g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
             g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
             drawSymbols(g, data, vt, baseSymbolSize, showGroups, true);
+            if (showConnections && showLegend) {
+                drawConnectionLegendJava2D(g, data, drawArea, w, h, blacknessBalance, background);
+            }
         } finally {
             g.dispose();
         }
@@ -525,9 +564,27 @@ public final class ClusterImageRenderer {
             boolean showGroups,
             Color bgColor,
             Color dotColor) throws IOException {
+        exportToPng(
+                file, data, drawArea, targetW, targetH, baseSymbolSize, blacknessBalance,
+                showConnections, showGroups, showConnections, bgColor, dotColor);
+    }
+
+    public static void exportToPng(
+            File file,
+            ClusterData data,
+            DrawArea drawArea,
+            int targetW,
+            int targetH,
+            double baseSymbolSize,
+            double blacknessBalance,
+            boolean showConnections,
+            boolean showGroups,
+            boolean showLegend,
+            Color bgColor,
+            Color dotColor) throws IOException {
         BufferedImage img = renderToImage(
                 data, drawArea, targetW, targetH, baseSymbolSize, blacknessBalance,
-                showConnections, showGroups, bgColor, dotColor);
+                showConnections, showGroups, showLegend, bgColor, dotColor);
         ImageIO.write(img, "png", file);
     }
 
@@ -541,6 +598,24 @@ public final class ClusterImageRenderer {
             double blacknessBalance,
             boolean showConnections,
             boolean showGroups,
+            Color bgColor,
+            Color dotColor) throws IOException {
+        exportToPdf(
+                file, data, drawArea, targetW, targetH, baseSymbolSize, blacknessBalance,
+                showConnections, showGroups, showConnections, bgColor, dotColor);
+    }
+
+    public static void exportToPdf(
+            File file,
+            ClusterData data,
+            DrawArea drawArea,
+            int targetW,
+            int targetH,
+            double baseSymbolSize,
+            double blacknessBalance,
+            boolean showConnections,
+            boolean showGroups,
+            boolean showLegend,
             Color bgColor,
             Color dotColor) throws IOException {
         int w = Math.max(1, targetW);
@@ -633,9 +708,153 @@ public final class ClusterImageRenderer {
                     }
                 }
             }
+            if (showConnections && showLegend) {
+                drawConnectionLegendPdf(pdf, data, drawArea, w, h, blacknessBalance, background);
+            }
         }
 
         pdf.writeTo(file);
+    }
+
+    private static void drawConnectionLegendJava2D(
+            Graphics2D g,
+            ClusterData data,
+            DrawArea drawArea,
+            int targetW,
+            int targetH,
+            double blacknessBalance,
+            Color bgColor) {
+        ConnectionRenderStyle style = (drawArea != null)
+                ? drawArea.getConnectionRenderStyle()
+                : new ConnectionRenderStyle();
+        Color[] baseColors = (data.colorarr != null && data.colorarr.length > 0)
+                ? data.colorarr
+                : ConnectionRenderStyle.createDefaultPalette(10);
+        Color[] palette = computeBalancedPalette(baseColors, style.getOpacityPreset(), blacknessBalance);
+        int bins = palette.length;
+        ConnectionRenderStyle.LegendInfo legend = ConnectionRenderStyle.computeLegendInfo(
+                data.attractionValues, bins, style.getScalingMode(), data.pvalue_threshold,
+                data.usescval, data.p2attfactor, data.p2attoffset, data.colorcutoffs);
+
+        double uiScale = Math.max(0.65, Math.min(2.6, Math.min(targetW, targetH) / 700.0));
+        int boxW = (int) Math.round(Math.min(targetW * 0.45, 310.0 * uiScale));
+        int pad = (int) Math.round(10.0 * uiScale);
+        int barH = (int) Math.round(14.0 * uiScale);
+        int fontSize = Math.max(9, (int) Math.round(10.5 * uiScale));
+        int boxH = pad * 2 + fontSize + 6 + barH + fontSize + 8;
+        int margin = (int) Math.round(14.0 * uiScale);
+        int bx = margin;
+        int by = Math.max(margin, targetH - margin - boxH);
+
+        g.setColor(new Color(255, 255, 255, 230));
+        g.fillRoundRect(bx, by, boxW, boxH, (int) Math.round(8 * uiScale), (int) Math.round(8 * uiScale));
+        g.setColor(new Color(180, 185, 195));
+        g.setStroke(new BasicStroke((float) Math.max(0.8, uiScale)));
+        g.drawRoundRect(bx, by, boxW, boxH, (int) Math.round(8 * uiScale), (int) Math.round(8 * uiScale));
+
+        g.setFont(new java.awt.Font("SansSerif", java.awt.Font.BOLD, fontSize));
+        g.setColor(new Color(30, 35, 42));
+        int titleY = by + pad + fontSize;
+        g.drawString(legend.title, bx + pad, titleY);
+
+        int barX = bx + pad;
+        int barY = titleY + 6;
+        int barW = boxW - pad * 2;
+        double swW = (double) barW / Math.max(1, bins);
+        for (int i = 0; i < bins; i++) {
+            int sx = barX + (int) Math.round(i * swW);
+            int ex = barX + (int) Math.round((i + 1) * swW);
+            g.setColor(bgColor);
+            g.fillRect(sx, barY, Math.max(1, ex - sx), barH);
+            g.setColor(palette[i]);
+            g.fillRect(sx, barY, Math.max(1, ex - sx), barH);
+        }
+        g.setColor(new Color(110, 115, 125));
+        g.drawRect(barX, barY, barW, barH);
+
+        g.setFont(new java.awt.Font("SansSerif", java.awt.Font.PLAIN, Math.max(8, fontSize - 1)));
+        java.awt.FontMetrics fm = g.getFontMetrics();
+        int labelY = barY + barH + fontSize + 2;
+        int lastDrawnRight = Integer.MIN_VALUE;
+        for (int i = 0; i <= bins; i++) {
+            String txt = legend.boundaryLabels[i];
+            if (txt == null || txt.isEmpty()) {
+                continue;
+            }
+            int tx = barX + (int) Math.round(i * swW);
+            int tw = fm.stringWidth(txt);
+            int drawX = (i == 0) ? tx : (i == bins ? tx - tw : tx - tw / 2);
+            if (drawX >= lastDrawnRight + 6) {
+                g.setColor(new Color(45, 50, 58));
+                g.drawString(txt, drawX, labelY);
+                lastDrawnRight = drawX + tw;
+            }
+        }
+    }
+
+    private static void drawConnectionLegendPdf(
+            VectorPdfExporter pdf,
+            ClusterData data,
+            DrawArea drawArea,
+            int targetW,
+            int targetH,
+            double blacknessBalance,
+            Color bgColor) {
+        ConnectionRenderStyle style = (drawArea != null)
+                ? drawArea.getConnectionRenderStyle()
+                : new ConnectionRenderStyle();
+        Color[] baseColors = (data.colorarr != null && data.colorarr.length > 0)
+                ? data.colorarr
+                : ConnectionRenderStyle.createDefaultPalette(10);
+        Color[] palette = computeBalancedPalette(baseColors, style.getOpacityPreset(), blacknessBalance);
+        int bins = palette.length;
+        ConnectionRenderStyle.LegendInfo legend = ConnectionRenderStyle.computeLegendInfo(
+                data.attractionValues, bins, style.getScalingMode(), data.pvalue_threshold,
+                data.usescval, data.p2attfactor, data.p2attoffset, data.colorcutoffs);
+
+        double uiScale = Math.max(0.65, Math.min(2.6, Math.min(targetW, targetH) / 700.0));
+        double boxW = Math.min(targetW * 0.45, 310.0 * uiScale);
+        double pad = 10.0 * uiScale;
+        double barH = 14.0 * uiScale;
+        double fontSize = Math.max(8.5, 10.5 * uiScale);
+        double boxH = pad * 2 + fontSize + 6 + barH + fontSize + 8;
+        double margin = 14.0 * uiScale;
+        double bx = margin;
+        double by = Math.max(margin, targetH - margin - boxH);
+
+        pdf.fillRect(bx, by, boxW, boxH, new Color(255, 255, 255, 232));
+        pdf.strokeRect(bx, by, boxW, boxH, new Color(180, 185, 195), Math.max(0.6, 0.9 * uiScale));
+
+        double titleY = by + pad + fontSize;
+        pdf.drawText(legend.title, bx + pad, titleY, fontSize, new Color(30, 35, 42));
+
+        double barX = bx + pad;
+        double barY = titleY + 6;
+        double barW = boxW - pad * 2;
+        double swW = barW / Math.max(1, bins);
+        for (int i = 0; i < bins; i++) {
+            double sx = barX + i * swW;
+            pdf.fillRect(sx, barY, swW, barH, bgColor);
+            pdf.fillRect(sx, barY, swW, barH, palette[i]);
+        }
+        pdf.strokeRect(barX, barY, barW, barH, new Color(110, 115, 125), Math.max(0.5, 0.75 * uiScale));
+
+        double labelSize = Math.max(7.5, fontSize - 1.2);
+        double labelY = barY + barH + fontSize + 2;
+        double lastRight = -1e9;
+        for (int i = 0; i <= bins; i++) {
+            String txt = legend.boundaryLabels[i];
+            if (txt == null || txt.isEmpty()) {
+                continue;
+            }
+            double approxW = txt.length() * labelSize * 0.55;
+            double tx = barX + i * swW;
+            double drawX = (i == 0) ? tx : (i == bins ? tx - approxW : tx - approxW * 0.5);
+            if (drawX >= lastRight + 5.0 * uiScale) {
+                pdf.drawText(txt, drawX, labelY, labelSize, new Color(45, 50, 58));
+                lastRight = drawX + approxW;
+            }
+        }
     }
 
     static ViewportTransform computeViewportTransform(DrawArea drawArea, int targetW, int targetH) {

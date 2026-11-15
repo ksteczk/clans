@@ -928,31 +928,27 @@ public class ProgramWindow extends javax.swing.JFrame {
 		}
 		menu_draw.add(connectionOpacityMenu);
 
-		powerCompressionCheckboxMenuItem = new javax.swing.JCheckBoxMenuItem(
-				"Contrast curve for E-values (power compression)",
-				draw_area.getConnectionRenderStyle().isPowerCompression());
-		powerCompressionCheckboxMenuItem.addActionListener(new java.awt.event.ActionListener() {
-			public void actionPerformed(java.awt.event.ActionEvent evt) {
-				draw_area.getConnectionRenderStyle()
-						.setPowerCompression(powerCompressionCheckboxMenuItem.isSelected());
-				if (data != null) {
-					data.resetDrawOrder();
+		edgeScalingModeMenu = new javax.swing.JMenu("Edge color scaling");
+		javax.swing.ButtonGroup scalingModeGroup = new javax.swing.ButtonGroup();
+		edgeScalingModeItems = new java.util.EnumMap<>(ConnectionRenderStyle.ScalingMode.class);
+		for (final ConnectionRenderStyle.ScalingMode mode : ConnectionRenderStyle.ScalingMode.values()) {
+			javax.swing.JRadioButtonMenuItem item = new javax.swing.JRadioButtonMenuItem(
+					mode.getLabel(),
+					mode == draw_area.getConnectionRenderStyle().getScalingMode());
+			item.addActionListener(new java.awt.event.ActionListener() {
+				public void actionPerformed(java.awt.event.ActionEvent evt) {
+					draw_area.getConnectionRenderStyle().setScalingMode(mode);
+					if (data != null) {
+						data.resetDrawOrder();
+					}
+					requestRepaint();
 				}
-				requestRepaint();
-			}
-		});
-		menu_draw.add(powerCompressionCheckboxMenuItem);
-
-		autoScaleEdgeColorsCheckboxMenuItem = new javax.swing.JCheckBoxMenuItem(
-				"Auto-scale edge colors to threshold",
-				draw_area.getConnectionRenderStyle().isAutoScaleToThreshold());
-		autoScaleEdgeColorsCheckboxMenuItem.addActionListener(new java.awt.event.ActionListener() {
-			public void actionPerformed(java.awt.event.ActionEvent evt) {
-				setAutoScaleEdgeColorsEnabled(autoScaleEdgeColorsCheckboxMenuItem.isSelected());
-				requestRepaint();
-			}
-		});
-		menu_draw.add(autoScaleEdgeColorsCheckboxMenuItem);
+			});
+			scalingModeGroup.add(item);
+			edgeScalingModeMenu.add(item);
+			edgeScalingModeItems.put(mode, item);
+		}
+		menu_draw.add(edgeScalingModeMenu);
 
 		autoOptimizeRotateCheckboxMenuItem = new javax.swing.JCheckBoxMenuItem(
 				"Auto-optimize edges while rotating",
@@ -3709,8 +3705,8 @@ public class ProgramWindow extends javax.swing.JFrame {
 	private javax.swing.JTextField repExpToolbarField;
 	private javax.swing.JTextField minAttractToolbarField;
 	private javax.swing.JMenu connectionOpacityMenu;
-	private javax.swing.JCheckBoxMenuItem powerCompressionCheckboxMenuItem;
-	private javax.swing.JCheckBoxMenuItem autoScaleEdgeColorsCheckboxMenuItem;
+	private javax.swing.JMenu edgeScalingModeMenu;
+	private java.util.EnumMap<ConnectionRenderStyle.ScalingMode, javax.swing.JRadioButtonMenuItem> edgeScalingModeItems;
 	private javax.swing.JCheckBoxMenuItem autoOptimizeRotateCheckboxMenuItem;
 	private boolean isDraggingView = false;
 	private boolean isLodEdgeSuppressionActive = false;
@@ -4373,9 +4369,12 @@ public class ProgramWindow extends javax.swing.JFrame {
 
 	public void setAutoScaleEdgeColorsEnabled(boolean enabled) {
 		draw_area.getConnectionRenderStyle().setAutoScaleToThreshold(enabled);
-		if (autoScaleEdgeColorsCheckboxMenuItem != null
-				&& autoScaleEdgeColorsCheckboxMenuItem.isSelected() != enabled) {
-			autoScaleEdgeColorsCheckboxMenuItem.setSelected(enabled);
+		if (edgeScalingModeItems != null) {
+			ConnectionRenderStyle.ScalingMode active = draw_area.getConnectionRenderStyle().getScalingMode();
+			javax.swing.JRadioButtonMenuItem item = edgeScalingModeItems.get(active);
+			if (item != null) {
+				item.setSelected(true);
+			}
 		}
 		if (data != null) {
 			data.resetDrawOrder();

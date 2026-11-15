@@ -56,6 +56,7 @@ public class DialogGenerateImage extends JDialog {
     private JLabel blacknessValueLabel;
     private JCheckBox showConnectionsCheckbox;
     private JCheckBox showGroupsCheckbox;
+    private JCheckBox showLegendCheckbox;
     private PreviewPanel previewPanel;
     private Timer previewRefreshTimer;
     private boolean updatingDimensions = false;
@@ -220,6 +221,14 @@ public class DialogGenerateImage extends JDialog {
         form.add(showGroupsCheckbox, gbc);
         row++;
 
+        showLegendCheckbox = new JCheckBox("Draw connection legend", defaultConn);
+        showLegendCheckbox.setEnabled(defaultConn);
+        gbc.gridx = 0;
+        gbc.gridy = row;
+        gbc.gridwidth = 2;
+        form.add(showLegendCheckbox, gbc);
+        row++;
+
         controlsWrapper.add(form, BorderLayout.NORTH);
 
         // Action buttons
@@ -295,8 +304,12 @@ public class DialogGenerateImage extends JDialog {
             blacknessValueLabel.setText(blacknessSlider.getValue() + "%");
             schedulePreviewRefresh();
         });
-        showConnectionsCheckbox.addActionListener(e -> schedulePreviewRefresh());
+        showConnectionsCheckbox.addActionListener(e -> {
+            showLegendCheckbox.setEnabled(showConnectionsCheckbox.isSelected());
+            schedulePreviewRefresh();
+        });
         showGroupsCheckbox.addActionListener(e -> schedulePreviewRefresh());
+        showLegendCheckbox.addActionListener(e -> schedulePreviewRefresh());
     }
 
     private JButton createPresetButton(String label, final int targetWidth) {
@@ -353,6 +366,7 @@ public class DialogGenerateImage extends JDialog {
         double blacknessBalance = blacknessSlider.getValue() / 100.0;
         boolean drawConn = showConnectionsCheckbox.isSelected();
         boolean drawGroups = showGroupsCheckbox.isSelected();
+        boolean drawLegend = showLegendCheckbox.isSelected();
         Color bg = parent.draw_area.innerAreaBackgroundColor;
 
         BufferedImage preview;
@@ -367,6 +381,7 @@ public class DialogGenerateImage extends JDialog {
                     blacknessBalance,
                     drawConn,
                     drawGroups,
+                    drawLegend,
                     bg);
         }
         previewPanel.setPreviewImage(preview);
@@ -401,6 +416,7 @@ public class DialogGenerateImage extends JDialog {
         double blacknessBalance = blacknessSlider.getValue() / 100.0;
         boolean drawConn = showConnectionsCheckbox.isSelected();
         boolean drawGroups = showGroupsCheckbox.isSelected();
+        boolean drawLegend = showLegendCheckbox.isSelected();
         Color bg = parent.draw_area.innerAreaBackgroundColor;
         Color dotColor = parent.draw_area.mainColor;
 
@@ -411,11 +427,11 @@ public class DialogGenerateImage extends JDialog {
                 if (isPdf) {
                     ClusterImageRenderer.exportToPdf(
                             outFile, parent.data, parent.draw_area, targetW, targetH,
-                            symbolSize, blacknessBalance, drawConn, drawGroups, bg, dotColor);
+                            symbolSize, blacknessBalance, drawConn, drawGroups, drawLegend, bg, dotColor);
                 } else {
                     ClusterImageRenderer.exportToPng(
                             outFile, parent.data, parent.draw_area, targetW, targetH,
-                            symbolSize, blacknessBalance, drawConn, drawGroups, bg, dotColor);
+                            symbolSize, blacknessBalance, drawConn, drawGroups, drawLegend, bg, dotColor);
                 }
             }
             JOptionPane.showMessageDialog(
