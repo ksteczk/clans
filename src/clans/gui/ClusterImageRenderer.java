@@ -78,6 +78,20 @@ public final class ClusterImageRenderer {
         return adjusted;
     }
 
+    public static int computeLegendBandHeight(int plotW, int plotH, boolean includeLegend) {
+        if (!includeLegend) {
+            return 0;
+        }
+        double uiScale = Math.max(0.70, Math.min(2.8, Math.min(Math.max(1, plotW), Math.max(1, plotH)) / 700.0));
+        int topGap = (int) Math.round(10.0 * uiScale);
+        int pad = (int) Math.round(10.0 * uiScale);
+        int fontSize = Math.max(9, (int) Math.round(11.0 * uiScale));
+        int barH = (int) Math.round(14.0 * uiScale);
+        int labelFontSize = Math.max(8, fontSize - 1);
+        return topGap + pad + fontSize + (int) Math.round(7.0 * uiScale) + barH + labelFontSize
+                + (int) Math.round(10.0 * uiScale) + pad;
+    }
+
     public static void ensureDrawOrderAndPositions(ClusterData data, DrawArea drawArea) {
         if (data == null || data.elements <= 0) {
             return;
@@ -89,8 +103,7 @@ public final class ClusterImageRenderer {
                 data.draworder = ConnectionRenderStyle.binConnections(
                         data.attractionValues,
                         10,
-                        style.isAutoScaleToThreshold(),
-                        style.isPowerCompression(),
+                        style.getScalingMode(),
                         data.pvalue_threshold,
                         data.usescval,
                         data.p2attfactor,
@@ -102,7 +115,7 @@ public final class ClusterImageRenderer {
 
     /**
      * Fast non-antialiased preview renderer for responsive UI updates in {@link DialogGenerateImage}.
-     * Uses integer Bresenham edge rasterization and subsamples huge edge sets (>100k edges).
+     * Uses integer Bresenham edge rasterization and subsamples huge edge sets (>180k edges).
      */
     public static BufferedImage renderPreviewImage(
             ClusterData data,
@@ -116,7 +129,7 @@ public final class ClusterImageRenderer {
             Color bgColor) {
         return renderPreviewImage(
                 data, drawArea, targetW, targetH, baseSymbolSize, blacknessBalance,
-                showConnections, showGroups, showConnections, bgColor);
+                showConnections, showGroups, false, bgColor);
     }
 
     public static BufferedImage renderPreviewImage(
@@ -130,9 +143,12 @@ public final class ClusterImageRenderer {
             boolean showGroups,
             boolean showLegend,
             Color bgColor) {
-        int w = Math.max(1, targetW);
-        int h = Math.max(1, targetH);
-        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        int plotW = Math.max(1, targetW);
+        int plotH = Math.max(1, targetH);
+        boolean drawLegend = showConnections && showLegend;
+        int legendH = computeLegendBandHeight(plotW, plotH, drawLegend);
+        int totalH = plotH + legendH;
+        BufferedImage img = new BufferedImage(plotW, totalH, BufferedImage.TYPE_INT_RGB);
         Color background = (bgColor != null) ? bgColor : Color.WHITE;
         int[] pixels = ((java.awt.image.DataBufferInt) img.getRaster().getDataBuffer()).getData();
         java.util.Arrays.fill(pixels, background.getRGB() & 0x00FFFFFF);
@@ -141,7 +157,7 @@ public final class ClusterImageRenderer {
             return img;
         }
 
-        ViewportTransform vt = computeViewportTransform(drawArea, w, h);
+        ViewportTransform vt = computeViewportTransform(drawArea, plotW, plotH);
 
         if (showConnections && data.draworder != null) {
             ConnectionRenderStyle style = (drawArea != null)
@@ -151,21 +167,23 @@ public final class ClusterImageRenderer {
                     ? data.colorarr
                     : ConnectionRenderStyle.createDefaultPalette(10);
             int visibleEdges = ConnectionRenderStyle.countVisibleEdges(data.draworder);
-            int stride = Math.max(1, visibleEdges / 100_000);
+            int stride = Math.max(1, visibleEdges / 180_000);
             double effectiveBalance = (stride > 1)
-                    ? Math.min(2.0, blacknessBalance * (1.0 + 0.15 * Math.log(stride)))
+                    ? Math.min(2.0, blacknessBalance * (1.0 + 0.18 * Math.log(stride)))
                     : blacknessBalance;
             Color[] palette = computeBalancedPalette(baseColors, style.getOpacityPreset(), effectiveBalance);
-            rasterizeEdgesToBuffer(pixels, w, h, data.draworder, palette, data.drawarrtmp, vt, false, 1.0, stride);
+            rasterizeEdgesToBuffer(pixels, plotW, plotH, data.draworder, palette, data.drawarrtmp, vt, false, 1.0, stride);
         }
 
         Graphics2D g = img.createGraphics();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
             g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_SPEED);
+            g.setClip(0, 0, plotW, plotH);
             drawSymbols(g, data, vt, baseSymbolSize, showGroups, false);
-            if (showConnections && showLegend) {
-                drawConnectionLegendJava2D(g, data, drawArea, w, h, blacknessBalance, background);
+            g.setClip(null);
+            if (drawLegend) {
+                drawConnectionLegendJava2D(g, data, drawArea, plotW, plotH, legendH, blacknessBalance, background);
             }
         } finally {
             g.dispose();
@@ -186,7 +204,7 @@ public final class ClusterImageRenderer {
             Color dotColor) {
         return renderToImage(
                 data, drawArea, targetW, targetH, baseSymbolSize, blacknessBalance,
-                showConnections, showGroups, showConnections, bgColor, dotColor);
+                showConnections, showGroups, false, bgColor, dotColor);
     }
 
     public static BufferedImage renderToImage(
@@ -201,9 +219,12 @@ public final class ClusterImageRenderer {
             boolean showLegend,
             Color bgColor,
             Color dotColor) {
-        int w = Math.max(1, targetW);
-        int h = Math.max(1, targetH);
-        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        int plotW = Math.max(1, targetW);
+        int plotH = Math.max(1, targetH);
+        boolean drawLegend = showConnections && showLegend;
+        int legendH = computeLegendBandHeight(plotW, plotH, drawLegend);
+        int totalH = plotH + legendH;
+        BufferedImage img = new BufferedImage(plotW, totalH, BufferedImage.TYPE_INT_RGB);
         Color background = (bgColor != null) ? bgColor : Color.WHITE;
         int[] pixels = ((java.awt.image.DataBufferInt) img.getRaster().getDataBuffer()).getData();
         java.util.Arrays.fill(pixels, background.getRGB() & 0x00FFFFFF);
@@ -212,7 +233,7 @@ public final class ClusterImageRenderer {
             return img;
         }
 
-        ViewportTransform vt = computeViewportTransform(drawArea, w, h);
+        ViewportTransform vt = computeViewportTransform(drawArea, plotW, plotH);
 
         if (showConnections && data.draworder != null) {
             ConnectionRenderStyle style = (drawArea != null)
@@ -222,8 +243,8 @@ public final class ClusterImageRenderer {
                     ? data.colorarr
                     : ConnectionRenderStyle.createDefaultPalette(10);
             Color[] palette = computeBalancedPalette(baseColors, style.getOpacityPreset(), blacknessBalance);
-            double lineWidth = Math.max(0.75, Math.min(2.2, 0.75 * vt.scale));
-            rasterizeEdgesToBuffer(pixels, w, h, data.draworder, palette, data.drawarrtmp, vt, true, lineWidth, 1);
+            double lineWidth = Math.max(0.85, Math.min(2.2, 0.78 * vt.scale));
+            rasterizeEdgesToBuffer(pixels, plotW, plotH, data.draworder, palette, data.drawarrtmp, vt, true, lineWidth, 1);
         }
 
         Graphics2D g = img.createGraphics();
@@ -231,9 +252,11 @@ public final class ClusterImageRenderer {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
             g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g.setClip(0, 0, plotW, plotH);
             drawSymbols(g, data, vt, baseSymbolSize, showGroups, true);
-            if (showConnections && showLegend) {
-                drawConnectionLegendJava2D(g, data, drawArea, w, h, blacknessBalance, background);
+            g.setClip(null);
+            if (drawLegend) {
+                drawConnectionLegendJava2D(g, data, drawArea, plotW, plotH, legendH, blacknessBalance, background);
             }
         } finally {
             g.dispose();
@@ -366,7 +389,7 @@ public final class ClusterImageRenderer {
             int stride) {
         int step = Math.max(1, stride) * 2;
         int limit = Math.min(drawOrder.length, palette.length);
-        boolean doublePass = antialiased && lineWidth >= 1.5;
+        boolean doublePass = antialiased && lineWidth >= 1.35;
 
         for (int b = 0; b < limit; b++) {
             int[] bucket = drawOrder[b];
@@ -566,7 +589,7 @@ public final class ClusterImageRenderer {
             Color dotColor) throws IOException {
         exportToPng(
                 file, data, drawArea, targetW, targetH, baseSymbolSize, blacknessBalance,
-                showConnections, showGroups, showConnections, bgColor, dotColor);
+                showConnections, showGroups, false, bgColor, dotColor);
     }
 
     public static void exportToPng(
@@ -602,7 +625,7 @@ public final class ClusterImageRenderer {
             Color dotColor) throws IOException {
         exportToPdf(
                 file, data, drawArea, targetW, targetH, baseSymbolSize, blacknessBalance,
-                showConnections, showGroups, showConnections, bgColor, dotColor);
+                showConnections, showGroups, false, bgColor, dotColor);
     }
 
     public static void exportToPdf(
@@ -618,14 +641,16 @@ public final class ClusterImageRenderer {
             boolean showLegend,
             Color bgColor,
             Color dotColor) throws IOException {
-        int w = Math.max(1, targetW);
-        int h = Math.max(1, targetH);
+        int plotW = Math.max(1, targetW);
+        int plotH = Math.max(1, targetH);
+        boolean drawLegend = showConnections && showLegend;
+        int legendH = computeLegendBandHeight(plotW, plotH, drawLegend);
+        int totalH = plotH + legendH;
         Color background = (bgColor != null) ? bgColor : Color.WHITE;
-        Color defaultDot = (dotColor != null) ? dotColor : Color.BLACK;
-        VectorPdfExporter pdf = new VectorPdfExporter(w, h, background);
+        VectorPdfExporter pdf = new VectorPdfExporter(plotW, totalH, background);
 
         if (data != null && data.elements > 0 && data.drawarrtmp != null) {
-            ViewportTransform vt = computeViewportTransform(drawArea, w, h);
+            ViewportTransform vt = computeViewportTransform(drawArea, plotW, plotH);
             double symbolDiam = Math.max(1.5, baseSymbolSize * vt.scale);
             double radius = symbolDiam * 0.5;
             double outlineWidth = Math.max(0.5, Math.min(2.2, symbolDiam * 0.12));
@@ -708,8 +733,8 @@ public final class ClusterImageRenderer {
                     }
                 }
             }
-            if (showConnections && showLegend) {
-                drawConnectionLegendPdf(pdf, data, drawArea, w, h, blacknessBalance, background);
+            if (drawLegend) {
+                drawConnectionLegendPdf(pdf, data, drawArea, plotW, plotH, legendH, blacknessBalance, background);
             }
         }
 
@@ -720,8 +745,9 @@ public final class ClusterImageRenderer {
             Graphics2D g,
             ClusterData data,
             DrawArea drawArea,
-            int targetW,
-            int targetH,
+            int plotW,
+            int plotH,
+            int legendH,
             double blacknessBalance,
             Color bgColor) {
         ConnectionRenderStyle style = (drawArea != null)
@@ -736,20 +762,26 @@ public final class ClusterImageRenderer {
                 data.attractionValues, bins, style.getScalingMode(), data.pvalue_threshold,
                 data.usescval, data.p2attfactor, data.p2attoffset, data.colorcutoffs);
 
-        double uiScale = Math.max(0.65, Math.min(2.6, Math.min(targetW, targetH) / 700.0));
-        int boxW = (int) Math.round(Math.min(targetW * 0.45, 310.0 * uiScale));
+        double uiScale = Math.max(0.70, Math.min(2.8, Math.min(plotW, plotH) / 700.0));
+        int topGap = (int) Math.round(10.0 * uiScale);
         int pad = (int) Math.round(10.0 * uiScale);
+        int fontSize = Math.max(9, (int) Math.round(11.0 * uiScale));
         int barH = (int) Math.round(14.0 * uiScale);
-        int fontSize = Math.max(9, (int) Math.round(10.5 * uiScale));
-        int boxH = pad * 2 + fontSize + 6 + barH + fontSize + 8;
-        int margin = (int) Math.round(14.0 * uiScale);
-        int bx = margin;
-        int by = Math.max(margin, targetH - margin - boxH);
+        int margin = (int) Math.round(16.0 * uiScale);
+        int boxW = Math.max(120, Math.min(plotW - 2 * margin, (int) Math.round(Math.max(420.0 * uiScale, plotW * 0.62))));
+        int boxH = Math.max(30, legendH - topGap);
+        int bx = (plotW - boxW) / 2;
+        int by = plotH + topGap / 2;
 
-        g.setColor(new Color(255, 255, 255, 230));
-        g.fillRoundRect(bx, by, boxW, boxH, (int) Math.round(8 * uiScale), (int) Math.round(8 * uiScale));
-        g.setColor(new Color(180, 185, 195));
+        g.setColor(bgColor);
+        g.fillRect(0, plotH, plotW, legendH);
+        g.setColor(new Color(205, 210, 218));
         g.setStroke(new BasicStroke((float) Math.max(0.8, uiScale)));
+        g.drawLine(0, plotH, plotW, plotH);
+
+        g.setColor(new Color(250, 251, 253));
+        g.fillRoundRect(bx, by, boxW, boxH, (int) Math.round(8 * uiScale), (int) Math.round(8 * uiScale));
+        g.setColor(new Color(185, 190, 200));
         g.drawRoundRect(bx, by, boxW, boxH, (int) Math.round(8 * uiScale), (int) Math.round(8 * uiScale));
 
         g.setFont(new java.awt.Font("SansSerif", java.awt.Font.BOLD, fontSize));
@@ -758,7 +790,7 @@ public final class ClusterImageRenderer {
         g.drawString(legend.title, bx + pad, titleY);
 
         int barX = bx + pad;
-        int barY = titleY + 6;
+        int barY = titleY + (int) Math.round(7.0 * uiScale);
         int barW = boxW - pad * 2;
         double swW = (double) barW / Math.max(1, bins);
         for (int i = 0; i < bins; i++) {
@@ -774,17 +806,20 @@ public final class ClusterImageRenderer {
 
         g.setFont(new java.awt.Font("SansSerif", java.awt.Font.PLAIN, Math.max(8, fontSize - 1)));
         java.awt.FontMetrics fm = g.getFontMetrics();
-        int labelY = barY + barH + fontSize + 2;
+        int tickH = Math.max(3, (int) Math.round(4.0 * uiScale));
+        int labelY = barY + barH + tickH + fontSize;
         int lastDrawnRight = Integer.MIN_VALUE;
         for (int i = 0; i <= bins; i++) {
+            int tx = barX + (int) Math.round(i * swW);
+            g.setColor(new Color(120, 125, 135));
+            g.drawLine(tx, barY + barH, tx, barY + barH + tickH);
             String txt = legend.boundaryLabels[i];
             if (txt == null || txt.isEmpty()) {
                 continue;
             }
-            int tx = barX + (int) Math.round(i * swW);
             int tw = fm.stringWidth(txt);
             int drawX = (i == 0) ? tx : (i == bins ? tx - tw : tx - tw / 2);
-            if (drawX >= lastDrawnRight + 6) {
+            if (drawX >= lastDrawnRight + (int) Math.round(8.0 * uiScale)) {
                 g.setColor(new Color(45, 50, 58));
                 g.drawString(txt, drawX, labelY);
                 lastDrawnRight = drawX + tw;
@@ -796,8 +831,9 @@ public final class ClusterImageRenderer {
             VectorPdfExporter pdf,
             ClusterData data,
             DrawArea drawArea,
-            int targetW,
-            int targetH,
+            int plotW,
+            int plotH,
+            int legendH,
             double blacknessBalance,
             Color bgColor) {
         ConnectionRenderStyle style = (drawArea != null)
@@ -812,24 +848,31 @@ public final class ClusterImageRenderer {
                 data.attractionValues, bins, style.getScalingMode(), data.pvalue_threshold,
                 data.usescval, data.p2attfactor, data.p2attoffset, data.colorcutoffs);
 
-        double uiScale = Math.max(0.65, Math.min(2.6, Math.min(targetW, targetH) / 700.0));
-        double boxW = Math.min(targetW * 0.45, 310.0 * uiScale);
+        double uiScale = Math.max(0.70, Math.min(2.8, Math.min(plotW, plotH) / 700.0));
+        double topGap = 10.0 * uiScale;
         double pad = 10.0 * uiScale;
+        double fontSize = Math.max(9.0, 11.0 * uiScale);
         double barH = 14.0 * uiScale;
-        double fontSize = Math.max(8.5, 10.5 * uiScale);
-        double boxH = pad * 2 + fontSize + 6 + barH + fontSize + 8;
-        double margin = 14.0 * uiScale;
-        double bx = margin;
-        double by = Math.max(margin, targetH - margin - boxH);
+        double margin = 16.0 * uiScale;
+        double boxW = Math.max(120.0, Math.min(plotW - 2.0 * margin, Math.max(420.0 * uiScale, plotW * 0.62)));
+        double boxH = Math.max(30.0, legendH - topGap);
+        double bx = (plotW - boxW) * 0.5;
+        double by = plotH + topGap * 0.5;
 
-        pdf.fillRect(bx, by, boxW, boxH, new Color(255, 255, 255, 232));
-        pdf.strokeRect(bx, by, boxW, boxH, new Color(180, 185, 195), Math.max(0.6, 0.9 * uiScale));
+        pdf.fillRect(0, plotH, plotW, legendH, bgColor);
+        pdf.setAlpha(1.0);
+        pdf.setStrokeColor(new Color(205, 210, 218));
+        pdf.setLineWidth(Math.max(0.6, 0.9 * uiScale));
+        pdf.drawLine(0, plotH, plotW, plotH);
+
+        pdf.fillRect(bx, by, boxW, boxH, new Color(250, 251, 253));
+        pdf.strokeRect(bx, by, boxW, boxH, new Color(185, 190, 200), Math.max(0.6, 0.9 * uiScale));
 
         double titleY = by + pad + fontSize;
         pdf.drawText(legend.title, bx + pad, titleY, fontSize, new Color(30, 35, 42));
 
         double barX = bx + pad;
-        double barY = titleY + 6;
+        double barY = titleY + 7.0 * uiScale;
         double barW = boxW - pad * 2;
         double swW = barW / Math.max(1, bins);
         for (int i = 0; i < bins; i++) {
@@ -839,18 +882,23 @@ public final class ClusterImageRenderer {
         }
         pdf.strokeRect(barX, barY, barW, barH, new Color(110, 115, 125), Math.max(0.5, 0.75 * uiScale));
 
-        double labelSize = Math.max(7.5, fontSize - 1.2);
-        double labelY = barY + barH + fontSize + 2;
+        double tickH = Math.max(3.0, 4.0 * uiScale);
+        double labelSize = Math.max(8.0, fontSize - 1.0);
+        double labelY = barY + barH + tickH + fontSize;
         double lastRight = -1e9;
         for (int i = 0; i <= bins; i++) {
+            double tx = barX + i * swW;
+            pdf.setAlpha(1.0);
+            pdf.setStrokeColor(new Color(120, 125, 135));
+            pdf.setLineWidth(Math.max(0.5, 0.75 * uiScale));
+            pdf.drawLine(tx, barY + barH, tx, barY + barH + tickH);
             String txt = legend.boundaryLabels[i];
             if (txt == null || txt.isEmpty()) {
                 continue;
             }
             double approxW = txt.length() * labelSize * 0.55;
-            double tx = barX + i * swW;
             double drawX = (i == 0) ? tx : (i == bins ? tx - approxW : tx - approxW * 0.5);
-            if (drawX >= lastRight + 5.0 * uiScale) {
+            if (drawX >= lastRight + 7.0 * uiScale) {
                 pdf.drawText(txt, drawX, labelY, labelSize, new Color(45, 50, 58));
                 lastRight = drawX + approxW;
             }

@@ -231,6 +231,15 @@ public class ConnectionRenderStyleTest {
         assertNotNull(legend.boundaryLabels[0]);
         assertFalse(legend.boundaryLabels[0].isEmpty());
         assertTrue(legend.boundaryLabels[0].startsWith("1e-"), "Expected E-value label, got " + legend.boundaryLabels[0]);
+
+        // Even with 4.9e-324 extreme scale, weakest BALANCED line on white should be clearly visible (<= 225)
+        Color[] balanced = ConnectionRenderStyle.buildDisplayPalette(
+                ConnectionRenderStyle.createDefaultPalette(10),
+                ConnectionRenderStyle.OpacityPreset.BALANCED,
+                false);
+        double a0 = balanced[0].getAlpha() / 255.0;
+        double effectiveGray0 = balanced[0].getRed() * a0 + 255.0 * (1.0 - a0);
+        assertTrue(effectiveGray0 <= 225.0, "Weakest BALANCED line must be visible on white, got gray=" + effectiveGray0);
     }
 
     private static void drawBatchG2d(Graphics2D g, Color color, int[][] drawArr, int edgeCount) {

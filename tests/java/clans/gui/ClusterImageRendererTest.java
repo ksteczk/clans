@@ -103,7 +103,7 @@ public class ClusterImageRendererTest {
 
         File pdfFile = new File(tempDir, "export_test.pdf");
         ClusterImageRenderer.exportToPdf(
-                pdfFile, data, null, 1200, 900, 14.0, 1.0, true, true, Color.WHITE, Color.DARK_GRAY);
+                pdfFile, data, null, 1200, 900, 14.0, 1.0, true, true, false, Color.WHITE, Color.DARK_GRAY);
         assertTrue(pdfFile.exists() && pdfFile.length() > 100);
         String pdfText = new String(Files.readAllBytes(pdfFile.toPath()), StandardCharsets.ISO_8859_1);
         assertTrue(pdfText.startsWith("%PDF-1.4"));
@@ -112,6 +112,27 @@ public class ClusterImageRendererTest {
         assertTrue(pdfText.contains("/Helvetica"));
         assertTrue(pdfText.contains("/Filter /FlateDecode"));
         assertTrue(pdfText.contains("%%EOF"));
+
+        // Exporting with showLegend=true must expand total output height while keeping plot dimensions unchanged
+        File pngLegendFile = new File(tempDir, "export_legend.png");
+        int expectedLegendH = ClusterImageRenderer.computeLegendBandHeight(800, 600, true);
+        assertTrue(expectedLegendH > 40);
+        ClusterImageRenderer.exportToPng(
+                pngLegendFile, data, null, 800, 600, 14.0, 1.25, true, true, true, Color.WHITE, Color.DARK_GRAY);
+        BufferedImage loadedLegend = ImageIO.read(pngLegendFile);
+        assertEquals(800, loadedLegend.getWidth());
+        assertEquals(600 + expectedLegendH, loadedLegend.getHeight());
+        Color legendPlotCenter0 = new Color(loadedLegend.getRGB(200, 150));
+        assertTrue(legendPlotCenter0.getBlue() > 200 && legendPlotCenter0.getRed() < 60,
+                "Plot coordinates must remain unshifted when footer legend expands height");
+
+        File pdfLegendFile = new File(tempDir, "export_legend.pdf");
+        int expectedPdfLegendH = ClusterImageRenderer.computeLegendBandHeight(1200, 900, true);
+        ClusterImageRenderer.exportToPdf(
+                pdfLegendFile, data, null, 1200, 900, 14.0, 1.0, true, true, true, Color.WHITE, Color.DARK_GRAY);
+        String pdfLegendText = new String(Files.readAllBytes(pdfLegendFile.toPath()), StandardCharsets.ISO_8859_1);
+        assertTrue(pdfLegendText.contains(String.format(java.util.Locale.ROOT, "/MediaBox [0 0 1200.000 %.3f]",
+                (double) (900 + expectedPdfLegendH))));
     }
 
     @Test

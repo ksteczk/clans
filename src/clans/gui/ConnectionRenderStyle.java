@@ -31,10 +31,10 @@ public final class ConnectionRenderStyle {
 
     public enum OpacityPreset {
         OPAQUE("100% (Opaque)", 255, 255),
-        HIGH("85% (Strong)", 32, 235),
-        BALANCED("65% (Balanced)", 20, 215),
-        LIGHT("40% (Light)", 12, 160),
-        ULTRA_LIGHT("20% (Dense Graphs)", 8, 100);
+        HIGH("85% (Strong)", 130, 250),
+        BALANCED("65% (Balanced)", 80, 240),
+        LIGHT("40% (Light)", 45, 205),
+        ULTRA_LIGHT("20% (Dense Graphs)", 22, 145);
 
         private final String label;
         private final int minAlpha;
@@ -73,7 +73,7 @@ public final class ConnectionRenderStyle {
     public static final int LOD_OPAQUE_EDGE_THRESHOLD = 50_000;
     public static final int LOD_HIDE_EDGES_THRESHOLD = 250_000;
     public static final int LOD_RESTORE_DELAY_MS = 2000;
-    private static final int HISTOGRAM_BINS = 2048;
+    private static final int QUANTILE_SAMPLE_LIMIT = 131_072;
 
     private ScalingMode scalingMode = ScalingMode.SUPERFAMILY_ADAPTIVE;
     private OpacityPreset opacityPreset = OpacityPreset.BALANCED;
@@ -128,7 +128,7 @@ public final class ConnectionRenderStyle {
      */
     public static Color[] createDefaultPalette(int count) {
         Color[] result = new Color[count];
-        int worst = 155;
+        int worst = 120;
         int best = 0;
         int denom = Math.max(1, count - 1);
         for (int i = 0; i < count; i++) {
@@ -406,13 +406,14 @@ public final class ConnectionRenderStyle {
             return binWithCustomCutoffs(attvals, colornum, customCutoffs);
         }
 
-        float[] bounds = computeScoreBounds(attvals, pvalueThreshold, usescval, p2attfactor, p2attoffset);
-        float sMin = bounds[0];
-        float sMax = bounds[1];
-
-        float[] adaptiveCdf = (mode == ScalingMode.SUPERFAMILY_ADAPTIVE)
-                ? buildAdaptiveCdf(attvals, usescval, p2attfactor, p2attoffset, sMin, sMax)
+        float[] quantileCutoffs = (mode == ScalingMode.SUPERFAMILY_ADAPTIVE)
+                ? buildQuantileCutoffs(attvals, colornum)
                 : null;
+        float[] bounds = (quantileCutoffs == null)
+                ? computeScoreBounds(attvals, pvalueThreshold, usescval, p2attfactor, p2attoffset)
+                : null;
+        float sMin = (bounds != null) ? bounds[0] : 0f;
+        float sMax = (bounds != null) ? bounds[1] : 1f;
 
         int[] counts = new int[colornum];
         for (int i = attvals.length; --i >= 0;) {
@@ -421,7 +422,7 @@ public final class ConnectionRenderStyle {
                 continue;
             }
             int bucket = bucketForScaledEdge(
-                    att, colornum, mode, usescval, p2attfactor, p2attoffset, sMin, sMax, adaptiveCdf);
+                    att, colornum, mode, usescval, p2attfactor, p2attoffset, sMin, sMax, quantileCutoffs);
             counts[bucket]++;
         }
 
@@ -436,7 +437,7 @@ public final class ConnectionRenderStyle {
                 continue;
             }
             int bucket = bucketForScaledEdge(
-                    att, colornum, mode, usescval, p2attfactor, p2attoffset, sMin, sMax, adaptiveCdf);
+                    att, colornum, mode, usescval, p2attfactor, p2attoffset, sMin, sMax, quantileCutoffs);
             int p = writePos[bucket];
             retarr[bucket][p] = attvals[i].query;
             retarr[bucket][p + 1] = attvals[i].hit;
@@ -475,12 +476,14 @@ public final class ConnectionRenderStyle {
             return new LegendInfo(title, labels);
         }
 
-        float[] bounds = computeScoreBounds(attvals, pvalueThreshold, usescval, p2attfactor, p2attoffset);
-        float sMin = bounds[0];
-        float sMax = bounds[1];
-        float[] adaptiveCdf = (mode == ScalingMode.SUPERFAMILY_ADAPTIVE)
-                ? buildAdaptiveCdf(attvals, usescval, p2attfactor, p2attoffset, sMin, sMax)
+        float[] quantileCutoffs = (mode == ScalingMode.SUPERFAMILY_ADAPTIVE)
+                ? buildQuantileCutoffs(attvals, colornum)
                 : null;
+        float[] bounds = (quantileCutoffs == null)
+                ? computeScoreBounds(attvals, pvalueThreshold, usescval, p2attfactor, p2attoffset)
+                : null;
+        float sMin = (bounds != null) ? bounds[0] : 0f;
+        float sMax = (bounds != null) ? bounds[1] : 1f;
 
         float[] minAttInBin = new float[colornum];
         float[] maxAttInBin = new float[colornum];
@@ -493,7 +496,7 @@ public final class ConnectionRenderStyle {
                 continue;
             }
             int b = bucketForScaledEdge(
-                    att, colornum, mode, usescval, p2attfactor, p2attoffset, sMin, sMax, adaptiveCdf);
+                    att, colornum, mode, usescval, p2attfactor, p2attoffset, sMin, sMax, quantileCutoffs);
             if (att < minAttInBin[b]) {
                 minAttInBin[b] = att;
             }
@@ -574,37 +577,46 @@ public final class ConnectionRenderStyle {
         return new float[] { minPositive, maxPositive };
     }
 
-    private static float[] buildAdaptiveCdf(
-            MinimalAttractionValue[] attvals,
-            boolean usescval,
-            float p2attfactor,
-            float p2attoffset,
-            float sMin,
-            float sMax) {
-        int[] hist = new int[HISTOGRAM_BINS];
-        int total = 0;
-        for (int i = attvals.length; --i >= 0;) {
+    /**
+     * Computes exact (or deterministically strided sample) empirical quantile cutoffs so
+     * heavily skewed superfamily datasets allocate equal visual contrast across all buckets
+     * regardless of extreme outliers.
+     */
+    private static float[] buildQuantileCutoffs(MinimalAttractionValue[] attvals, int colornum) {
+        if (attvals == null || attvals.length == 0 || colornum <= 1) {
+            return null;
+        }
+        int stride = Math.max(1, attvals.length / QUANTILE_SAMPLE_LIMIT);
+        int cap = (attvals.length + stride - 1) / stride;
+        float[] sample = new float[cap];
+        int count = 0;
+        for (int i = 0; i < attvals.length; i += stride) {
             float att = attvals[i].att;
-            if (att <= 0f) {
-                continue;
+            if (att > 0f) {
+                sample[count++] = att;
             }
-            float lin = computeLinearNormalized(att, usescval, p2attfactor, p2attoffset, sMin, sMax);
-            int h = Math.min(HISTOGRAM_BINS - 1, Math.max(0, (int) (lin * (HISTOGRAM_BINS - 1))));
-            hist[h]++;
-            total++;
         }
-        float[] cdf = new float[HISTOGRAM_BINS];
-        if (total <= 0) {
-            return cdf;
+        if (count == 0) {
+            for (int i = 0; i < attvals.length; i++) {
+                float att = attvals[i].att;
+                if (att > 0f) {
+                    sample[count++] = att;
+                    if (count == cap) {
+                        break;
+                    }
+                }
+            }
         }
-        int running = 0;
-        for (int i = 0; i < HISTOGRAM_BINS; i++) {
-            int count = hist[i];
-            float mid = running + count * 0.5f;
-            cdf[i] = mid / total;
-            running += count;
+        if (count == 0) {
+            return null;
         }
-        return cdf;
+        java.util.Arrays.sort(sample, 0, count);
+        float[] cutoffs = new float[colornum - 1];
+        for (int b = 0; b < colornum - 1; b++) {
+            int idx = (int) (((long) (b + 1) * (count - 1)) / colornum);
+            cutoffs[b] = sample[idx];
+        }
+        return cutoffs;
     }
 
     static int bucketForScaledEdge(
@@ -616,12 +628,34 @@ public final class ConnectionRenderStyle {
             float p2attoffset,
             float sMin,
             float sMax,
-            float[] adaptiveCdf) {
+            float[] quantileCutoffs) {
+        if (mode == ScalingMode.SUPERFAMILY_ADAPTIVE && quantileCutoffs != null && quantileCutoffs.length == colornum - 1) {
+            int lastCut = colornum - 2;
+            if (att > quantileCutoffs[lastCut]) {
+                return colornum - 1;
+            }
+            for (int b = 0; b <= lastCut; b++) {
+                if (att <= quantileCutoffs[b]) {
+                    if (att == quantileCutoffs[b]) {
+                        int hi = b;
+                        while (hi < lastCut && quantileCutoffs[hi + 1] == att) {
+                            hi++;
+                        }
+                        if (hi == lastCut) {
+                            return colornum - 1;
+                        }
+                        if (b == 0) {
+                            return 0;
+                        }
+                        return (b + hi + 1) / 2;
+                    }
+                    return b;
+                }
+            }
+            return colornum - 1;
+        }
         float t = computeLinearNormalized(att, usescval, p2attfactor, p2attoffset, sMin, sMax);
-        if (mode == ScalingMode.SUPERFAMILY_ADAPTIVE && adaptiveCdf != null) {
-            int h = Math.min(HISTOGRAM_BINS - 1, Math.max(0, (int) (t * (HISTOGRAM_BINS - 1))));
-            t = 0.85f * adaptiveCdf[h] + 0.15f * t;
-        } else if (mode == ScalingMode.POWER_CONTRAST && t > 0f && t < 1f) {
+        if (mode == ScalingMode.POWER_CONTRAST && t > 0f && t < 1f) {
             t = (float) Math.pow(t, DEFAULT_CONTRAST_GAMMA);
         }
         int bucket = (int) (t * colornum);

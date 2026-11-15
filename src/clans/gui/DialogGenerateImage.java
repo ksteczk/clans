@@ -57,6 +57,7 @@ public class DialogGenerateImage extends JDialog {
     private JCheckBox showConnectionsCheckbox;
     private JCheckBox showGroupsCheckbox;
     private JCheckBox showLegendCheckbox;
+    private JLabel outputSizeLabel;
     private PreviewPanel previewPanel;
     private Timer previewRefreshTimer;
     private boolean updatingDimensions = false;
@@ -79,9 +80,10 @@ public class DialogGenerateImage extends JDialog {
         }
 
         initComponents();
+        updateOutputSizeLabel();
         refreshPreviewNow();
         pack();
-        setMinimumSize(new Dimension(780, 500));
+        setMinimumSize(new Dimension(880, 600));
         setLocationRelativeTo(parent);
     }
 
@@ -89,17 +91,17 @@ public class DialogGenerateImage extends JDialog {
         setLayout(new BorderLayout(10, 10));
 
         previewPanel = new PreviewPanel();
-        previewPanel.setPreferredSize(new Dimension(480, 420));
+        previewPanel.setPreferredSize(new Dimension(540, 520));
         previewPanel.setBorder(BorderFactory.createTitledBorder("Live Preview (Fast, No AA)"));
         add(previewPanel, BorderLayout.CENTER);
 
         JPanel controlsWrapper = new JPanel(new BorderLayout(8, 8));
         controlsWrapper.setBorder(BorderFactory.createEmptyBorder(10, 8, 10, 12));
-        controlsWrapper.setPreferredSize(new Dimension(320, 440));
+        controlsWrapper.setPreferredSize(new Dimension(350, 560));
 
         JPanel form = new JPanel(new GridBagLayout());
         GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(5, 4, 5, 4);
+        gbc.insets = new Insets(3, 4, 3, 4);
         gbc.anchor = GridBagConstraints.WEST;
         gbc.fill = GridBagConstraints.HORIZONTAL;
         int row = 0;
@@ -229,10 +231,26 @@ public class DialogGenerateImage extends JDialog {
         form.add(showLegendCheckbox, gbc);
         row++;
 
-        controlsWrapper.add(form, BorderLayout.NORTH);
+        outputSizeLabel = new JLabel(" ");
+        outputSizeLabel.setForeground(new Color(90, 96, 106));
+        outputSizeLabel.setFont(outputSizeLabel.getFont().deriveFont(Math.max(10f, outputSizeLabel.getFont().getSize2D() - 1f)));
+        gbc.gridx = 0;
+        gbc.gridy = row;
+        gbc.gridwidth = 2;
+        form.add(outputSizeLabel, gbc);
+        row++;
+
+        JPanel formHolder = new JPanel(new BorderLayout());
+        formHolder.add(form, BorderLayout.NORTH);
+        javax.swing.JScrollPane formScroll = new javax.swing.JScrollPane(
+                formHolder,
+                javax.swing.JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                javax.swing.JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        formScroll.setBorder(BorderFactory.createEmptyBorder());
+        controlsWrapper.add(formScroll, BorderLayout.CENTER);
 
         // Action buttons
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 4));
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 6));
         JButton cancelButton = new JButton("Cancel");
         cancelButton.addActionListener(e -> dispose());
         JButton exportButton = new JButton("Generate & Save...");
@@ -245,6 +263,7 @@ public class DialogGenerateImage extends JDialog {
         add(controlsWrapper, BorderLayout.EAST);
 
         // Listeners
+        formatCombo.addActionListener(e -> updateOutputSizeLabel());
         widthSpinner.addChangeListener(new ChangeListener() {
             @Override
             public void stateChanged(ChangeEvent e) {
@@ -261,6 +280,7 @@ public class DialogGenerateImage extends JDialog {
                         updatingDimensions = false;
                     }
                 }
+                updateOutputSizeLabel();
                 schedulePreviewRefresh();
             }
         });
@@ -281,6 +301,7 @@ public class DialogGenerateImage extends JDialog {
                         updatingDimensions = false;
                     }
                 }
+                updateOutputSizeLabel();
                 schedulePreviewRefresh();
             }
         });
@@ -295,6 +316,7 @@ public class DialogGenerateImage extends JDialog {
                 } finally {
                     updatingDimensions = false;
                 }
+                updateOutputSizeLabel();
                 schedulePreviewRefresh();
             }
         });
@@ -306,10 +328,31 @@ public class DialogGenerateImage extends JDialog {
         });
         showConnectionsCheckbox.addActionListener(e -> {
             showLegendCheckbox.setEnabled(showConnectionsCheckbox.isSelected());
+            updateOutputSizeLabel();
             schedulePreviewRefresh();
         });
         showGroupsCheckbox.addActionListener(e -> schedulePreviewRefresh());
-        showLegendCheckbox.addActionListener(e -> schedulePreviewRefresh());
+        showLegendCheckbox.addActionListener(e -> {
+            updateOutputSizeLabel();
+            schedulePreviewRefresh();
+        });
+    }
+
+    private void updateOutputSizeLabel() {
+        if (outputSizeLabel == null) {
+            return;
+        }
+        int targetW = ((Number) widthSpinner.getValue()).intValue();
+        int targetH = ((Number) heightSpinner.getValue()).intValue();
+        boolean drawLegend = showConnectionsCheckbox.isSelected() && showLegendCheckbox.isSelected();
+        int legendH = ClusterImageRenderer.computeLegendBandHeight(targetW, targetH, drawLegend);
+        String unit = "PDF".equalsIgnoreCase(String.valueOf(formatCombo.getSelectedItem())) ? "pt" : "px";
+        if (legendH > 0) {
+            outputSizeLabel.setText(String.format(
+                    "Output: %d x %d %s (+%d %s legend)", targetW, targetH + legendH, unit, legendH, unit));
+        } else {
+            outputSizeLabel.setText(String.format("Output: %d x %d %s", targetW, targetH, unit));
+        }
     }
 
     private JButton createPresetButton(String label, final int targetWidth) {
@@ -326,6 +369,7 @@ public class DialogGenerateImage extends JDialog {
                 } finally {
                     updatingDimensions = false;
                 }
+                updateOutputSizeLabel();
                 schedulePreviewRefresh();
             }
         });
@@ -350,8 +394,13 @@ public class DialogGenerateImage extends JDialog {
         int targetH = ((Number) heightSpinner.getValue()).intValue();
         double aspect = (double) targetW / (double) Math.max(1, targetH);
 
-        int maxPreviewW = Math.max(320, previewPanel.getWidth() > 40 ? previewPanel.getWidth() - 20 : 460);
-        int maxPreviewH = Math.max(240, previewPanel.getHeight() > 40 ? previewPanel.getHeight() - 30 : 380);
+        boolean drawConn = showConnectionsCheckbox.isSelected();
+        boolean drawGroups = showGroupsCheckbox.isSelected();
+        boolean drawLegend = showLegendCheckbox.isSelected();
+
+        int maxPreviewW = Math.max(360, previewPanel.getWidth() > 40 ? previewPanel.getWidth() - 20 : 500);
+        int rawMaxPreviewH = Math.max(260, previewPanel.getHeight() > 40 ? previewPanel.getHeight() - 30 : 440);
+        int maxPreviewH = (drawConn && drawLegend) ? (int) Math.round(rawMaxPreviewH * 0.84) : rawMaxPreviewH;
         int pw;
         int ph;
         if ((double) maxPreviewW / maxPreviewH > aspect) {
@@ -364,9 +413,6 @@ public class DialogGenerateImage extends JDialog {
 
         double symbolSize = ((Number) symbolSizeSpinner.getValue()).doubleValue();
         double blacknessBalance = blacknessSlider.getValue() / 100.0;
-        boolean drawConn = showConnectionsCheckbox.isSelected();
-        boolean drawGroups = showGroupsCheckbox.isSelected();
-        boolean drawLegend = showLegendCheckbox.isSelected();
         Color bg = parent.draw_area.innerAreaBackgroundColor;
 
         BufferedImage preview;
