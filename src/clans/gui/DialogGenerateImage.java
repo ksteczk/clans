@@ -390,10 +390,27 @@ public class DialogGenerateImage extends JDialog {
         }
         String hex = String.format("#%02X%02X%02X", outlineColor.getRed(), outlineColor.getGreen(), outlineColor.getBlue());
         outlineColorButton.setText(hex);
-        outlineColorButton.setBackground(outlineColor);
-        double lum = 0.299 * outlineColor.getRed() + 0.587 * outlineColor.getGreen() + 0.114 * outlineColor.getBlue();
-        outlineColorButton.setForeground(lum < 140.0 ? Color.WHITE : Color.BLACK);
-        outlineColorButton.setOpaque(true);
+        final Color swatchColor = outlineColor;
+        outlineColorButton.setIcon(new javax.swing.Icon() {
+            @Override
+            public void paintIcon(java.awt.Component c, Graphics g, int x, int y) {
+                g.setColor(swatchColor);
+                g.fillRect(x, y, getIconWidth(), getIconHeight());
+                g.setColor(new Color(80, 85, 95));
+                g.drawRect(x, y, getIconWidth() - 1, getIconHeight() - 1);
+            }
+
+            @Override
+            public int getIconWidth() {
+                return 16;
+            }
+
+            @Override
+            public int getIconHeight() {
+                return 12;
+            }
+        });
+        outlineColorButton.setIconTextGap(8);
     }
 
     private void updateOutputSizeLabel() {
@@ -406,13 +423,11 @@ public class DialogGenerateImage extends JDialog {
         int legendH = ClusterImageRenderer.computeLegendBandHeight(targetW, targetH, drawLegend);
         boolean isPdf = "PDF".equalsIgnoreCase(String.valueOf(formatCombo.getSelectedItem()));
         String unit = isPdf ? "pt" : "px";
-        String bgNote = isPdf ? "" : ", transparent bg";
         if (legendH > 0) {
             outputSizeLabel.setText(String.format(
-                    "Output: %d x %d %s (+%d %s legend%s)", targetW, targetH + legendH, unit, legendH, unit, bgNote));
+                    "Output: %d x %d %s (+%d %s)", targetW, targetH + legendH, unit, legendH, unit));
         } else {
-            outputSizeLabel.setText(String.format("Output: %d x %d %s%s", targetW, targetH, unit,
-                    isPdf ? "" : " (transparent bg)"));
+            outputSizeLabel.setText(String.format("Output: %d x %d %s", targetW, targetH, unit));
         }
     }
 
