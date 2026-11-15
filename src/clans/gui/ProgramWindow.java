@@ -677,6 +677,14 @@ public class ProgramWindow extends javax.swing.JFrame {
 		});
 		menu_file.add(printmenuitem);
 
+		generateImageMenuItem = new javax.swing.JMenuItem("Generate image...");
+		generateImageMenuItem.addActionListener(new java.awt.event.ActionListener() {
+			public void actionPerformed(java.awt.event.ActionEvent evt) {
+				openGenerateImageDialog();
+			}
+		});
+		menu_file.add(generateImageMenuItem);
+
 		loadalternatemenuitem.setText("Load data in matrix format");
 		loadalternatemenuitem.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
@@ -3718,6 +3726,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 	private javax.swing.JCheckBoxMenuItem moveOnlySelectedSequencesCheckbox;
 	
 	private javax.swing.JMenuItem printmenuitem;
+	private javax.swing.JMenuItem generateImageMenuItem;
 	private javax.swing.JCheckBoxMenuItem rescalepvaluescheckbox;
 	private javax.swing.JCheckBoxMenuItem messageOverlayActiveCheckbox;
 	private javax.swing.JMenuItem rotationmenuitem;
@@ -4440,6 +4449,14 @@ public class ProgramWindow extends javax.swing.JFrame {
 			lodRestoreTimer.setRepeats(false);
 		}
 		lodRestoreTimer.restart();
+	}
+
+	private void openGenerateImageDialog() {
+		if (!containsData(true)) {
+			return;
+		}
+		DialogGenerateImage dialog = new DialogGenerateImage(this);
+		dialog.setVisible(true);
 	}
 
 	private void scheduleWheelOpaqueRestoreTimer() {

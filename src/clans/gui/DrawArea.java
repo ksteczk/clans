@@ -200,6 +200,12 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 		cachedDisplayColors = null;
 	}
 
+	boolean isStereoMode() {
+		return parent != null
+				&& parent.stereocheckboxmenuitem != null
+				&& parent.stereocheckboxmenuitem.isSelected();
+	}
+
 	private Color[] getDisplayColors(boolean forceOpaque) {
 		Color[] base = data.colorarr;
 		if (base == null || base.length == 0) {
