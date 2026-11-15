@@ -351,6 +351,7 @@ public class DialogChangeConnectionColors extends javax.swing.JDialog {
 			return;
 		}
 
+		parent.data.colorcutoffs[index] = new_value;
 		setTextField(fields[index], pValueToExponent(new_value));
 	}
 
@@ -372,6 +373,7 @@ public class DialogChangeConnectionColors extends javax.swing.JDialog {
 			return;
 		}
 
+		parent.data.colorcutoffs[index] = new_value;
 		setTextField(fields[index], scValueToExponent(new_value));
 	}
 
@@ -393,6 +395,7 @@ public class DialogChangeConnectionColors extends javax.swing.JDialog {
 			return;
 		}
 
+		parent.data.colorcutoffs[index] = new_value;
 		setTextField(fields[index], attractionValueToExponent(new_value));
 	}
     
@@ -419,6 +422,7 @@ public class DialogChangeConnectionColors extends javax.swing.JDialog {
 			}
 		}
 
+		parent.setAutoScaleEdgeColorsEnabled(false);
 		completelyRepaintParent();
 	}
 
@@ -452,6 +456,7 @@ public class DialogChangeConnectionColors extends javax.swing.JDialog {
 	 * Triggers a reevaluation and repaint of the data in the parent.
 	 */
     private void completelyRepaintParent() {
+		parent.draw_area.invalidateDisplayColors();
 		parent.data.resetDrawOrder();
 		parent.repaint();
     }

@@ -1,5 +1,6 @@
 package clans.gui;
 
+import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
@@ -14,11 +15,13 @@ import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JMenuBar;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.SwingConstants;
 import javax.swing.UIManager;
 import javax.swing.UnsupportedLookAndFeelException;
 import javax.swing.border.Border;
@@ -146,10 +149,10 @@ public final class ModernUiTheme {
     }
 
     /**
-     * Styles the bottom 3x5 control bar while preserving the exact GridLayout(3, 5) cell positions.
+     * Styles the bottom 4x5 control bar while preserving GridLayout(4, 5) cell positions.
      */
     public static void styleControlBar(JPanel panel, JMenuBar menuBar) {
-        panel.setLayout(new GridLayout(3, 5, 6, 6));
+        panel.setLayout(new GridLayout(4, 5, 6, 6));
         panel.setBackground(BG_PANEL);
         Border topDivider = BorderFactory.createMatteBorder(1, 0, 0, 0, BORDER_SUBTLE);
         Border innerPadding = BorderFactory.createEmptyBorder(8, 10, 8, 10);
@@ -159,6 +162,21 @@ public final class ModernUiTheme {
             menuBar.setBackground(BG_SURFACE);
             menuBar.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER_SUBTLE));
         }
+    }
+
+    /**
+     * Styles a compact label + input cell inside the main bottom toolbar grid.
+     */
+    public static void styleCompactParamCell(JPanel cell, JLabel label, JTextField field) {
+        cell.setOpaque(false);
+        cell.setLayout(new BorderLayout(6, 0));
+        label.setForeground(TEXT_PRIMARY);
+        label.setFont(label.getFont().deriveFont(Font.PLAIN, 12f));
+        label.setHorizontalAlignment(SwingConstants.RIGHT);
+        styleTextField(field, false);
+        field.setHorizontalAlignment(SwingConstants.RIGHT);
+        cell.add(label, BorderLayout.WEST);
+        cell.add(field, BorderLayout.CENTER);
     }
 
     public static void styleToolbarButton(AbstractButton button, boolean primary) {

@@ -64,6 +64,12 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 	
 	private int[] originpos = new int[2];
 	private int colornum = 10;
+	private final ConnectionRenderStyle connectionRenderStyle = new ConnectionRenderStyle();
+	private Color[] cachedDisplayColors = null;
+	private Color[] cachedBaseColors = null;
+	private ConnectionRenderStyle.OpacityPreset cachedOpacityPreset = null;
+	private boolean cachedForceOpaque = false;
+	private java.awt.image.BufferedImage edgeAlphaBuffer = null;
 
 	int stereoangle = 4;
 	private double[][] box;
@@ -183,28 +189,35 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 	 * @return The colors.
 	 */
 	Color[] makecolors(int count) {
-		Color[] retarr = new Color[count];
-		
-		int worstred = 230;
-		int worstgreen = 230;
-		int worstblue = 230;
-		int bestred = 0;
-		int bestgreen = 0;
-		int bestblue = 0;
-		
-		float redstep = ((float) (bestred - worstred)) / ((float) count);
-		float greenstep = ((float) (bestgreen - worstgreen)) / ((float) count);
-		float bluestep = ((float) (bestblue - worstblue)) / ((float) count);
+		return ConnectionRenderStyle.createDefaultPalette(count);
+	}
 
-		// now compute the stepwise gradient
-		for (int i = 0; i < count; i++) {
-			retarr[i] = new Color(
-					(int) (worstred + (i * redstep)),
-					(int) (worstgreen + (i * greenstep)),
-					(int) (worstblue + (i * bluestep)));
+	public ConnectionRenderStyle getConnectionRenderStyle() {
+		return connectionRenderStyle;
+	}
+
+	public void invalidateDisplayColors() {
+		cachedDisplayColors = null;
+	}
+
+	private Color[] getDisplayColors(boolean forceOpaque) {
+		Color[] base = data.colorarr;
+		if (base == null || base.length == 0) {
+			base = makecolors(colornum);
+			data.colorarr = base;
 		}
-
-		return retarr;
+		ConnectionRenderStyle.OpacityPreset preset = connectionRenderStyle.getOpacityPreset();
+		if (cachedDisplayColors == null
+				|| cachedBaseColors != base
+				|| cachedOpacityPreset != preset
+				|| cachedForceOpaque != forceOpaque
+				|| cachedDisplayColors.length != base.length) {
+			cachedDisplayColors = ConnectionRenderStyle.buildDisplayPalette(base, preset, forceOpaque);
+			cachedBaseColors = base;
+			cachedOpacityPreset = preset;
+			cachedForceOpaque = forceOpaque;
+		}
+		return cachedDisplayColors;
 	}
 
 	// ----------------------------------------------------------------------
@@ -601,15 +614,26 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 			prepareData();
 
 			if (parent.showConnectionsCheckbox.isSelected()) {
-				// here i am looking for a speedup by eliminating the multiple "for" loops
-				// to this effect the drawing order is computed in an earlier step. here I just have to loop through
-				// the 2d array and draw the elements in the according color
+				if (data.draworder == null || data.draworder.length < 1) {
+					data.draworder = getLineDrawOrder(data.attractionValues, colornum);
+				}
+				int visibleEdges = ConnectionRenderStyle.countVisibleEdges(data.draworder);
+				boolean autoLod = connectionRenderStyle.isAutoOptimizeOnRotate();
+				boolean hideForLod = autoLod
+						&& visibleEdges >= ConnectionRenderStyle.LOD_HIDE_EDGES_THRESHOLD
+						&& parent.shouldHideEdgesForLod();
+				boolean forceOpaqueForLod = autoLod
+						&& visibleEdges >= ConnectionRenderStyle.LOD_OPAQUE_EDGE_THRESHOLD
+						&& parent.isRotatingView();
 
-				if (parent.showConnectionsFrustrationColoredCheckbox.isSelected()) {
+				if (hideForLod) {
+					g.setColor(mainColor);
+					g.drawString("Rotating: edges hidden (" + visibleEdges + " lines)",
+							-xTranslate + fontwidth, fontsize - yTranslate);
+				} else if (parent.showConnectionsFrustrationColoredCheckbox.isSelected()) {
 					drawConnectionsFrustrationColored(g);
-
 				} else {
-					drawConnections(g);
+					drawConnections(g, forceOpaqueForLod);
 				}
 			}
 			
@@ -675,21 +699,54 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 	 * 
 	 * @param g
 	 */
-	private void drawConnections(Graphics g) {
+	private void drawConnections(Graphics g, boolean forceOpaque) {
 		// color the lines by their blast P-value
 		if (data.draworder == null || data.draworder.length < 1) {
 			data.draworder = getLineDrawOrder(data.attractionValues, colornum);
 		}
+		Color[] palette = getDisplayColors(forceOpaque);
 		int[][] drawArr = data.drawarrtmp;
-		for (int i = 0; i < colornum; i++) {
-			int[] bucket = data.draworder[i];
-			g.setColor(data.colorarr[i]);
-			g.drawString("-", (5 + i) * fontwidth - xTranslate, fontsize - yTranslate);
-			// draw all the packed endpoint pairs in reverse order (matching legacy draw order)
-			for (int j = bucket.length - 2; j >= 0; j -= 2) {
-				int u = bucket[j];
-				int v = bucket[j + 1];
-				g.drawLine(drawArr[u][0], drawArr[u][1], drawArr[v][0], drawArr[v][1]);
+		boolean useFastAlphaRasterizer = !forceOpaque
+				&& connectionRenderStyle.getOpacityPreset() != ConnectionRenderStyle.OpacityPreset.OPAQUE
+				&& !parent.antialiasingcheckboxmenuitem.isSelected()
+				&& !parent.stereocheckboxmenuitem.isSelected()
+				&& !(g instanceof java.awt.print.PrinterGraphics)
+				&& getWidth() > 0
+				&& getHeight() > 0;
+
+		if (useFastAlphaRasterizer) {
+			int bufW = getWidth();
+			int bufH = getHeight();
+			if (edgeAlphaBuffer == null || edgeAlphaBuffer.getWidth() != bufW || edgeAlphaBuffer.getHeight() != bufH) {
+				edgeAlphaBuffer = new java.awt.image.BufferedImage(bufW, bufH, java.awt.image.BufferedImage.TYPE_INT_RGB);
+			}
+			int[] pixels = ((java.awt.image.DataBufferInt) edgeAlphaBuffer.getRaster().getDataBuffer()).getData();
+			ConnectionRenderStyle.drawAlphaLinesToBuffer(
+					pixels,
+					bufW,
+					bufH,
+					innerAreaBackgroundColor.getRGB(),
+					xTranslate,
+					yTranslate,
+					data.draworder,
+					palette,
+					drawArr);
+			g.drawImage(edgeAlphaBuffer, -xTranslate, -yTranslate, null);
+			for (int i = 0; i < colornum && i < palette.length; i++) {
+				g.setColor(palette[i]);
+				g.drawString("-", (5 + i) * fontwidth - xTranslate, fontsize - yTranslate);
+			}
+		} else {
+			for (int i = 0; i < colornum && i < palette.length; i++) {
+				int[] bucket = data.draworder[i];
+				g.setColor(palette[i]);
+				g.drawString("-", (5 + i) * fontwidth - xTranslate, fontsize - yTranslate);
+				// draw all the packed endpoint pairs in reverse order (matching legacy draw order)
+				for (int j = bucket.length - 2; j >= 0; j -= 2) {
+					int u = bucket[j];
+					int v = bucket[j + 1];
+					g.drawLine(drawArr[u][0], drawArr[u][1], drawArr[v][0], drawArr[v][1]);
+				}
 			}
 		}
 		g.setColor(mainColor);
@@ -1052,68 +1109,16 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 	 * @return
 	 */
 	private int[][] getLineDrawOrder(MinimalAttractionValue[] myattvals, int colornum) {
-		int[][] retarr = new int[colornum][];
-		if (myattvals == null || myattvals.length == 0) {
-			for (int i = 0; i < colornum; i++) {
-				retarr[i] = new int[0];
-			}
-			return retarr;
-		}
-
-		float[] colorcutoffs = data.colorcutoffs;
-		int[] counts = new int[colornum];
-		for (int i = myattvals.length; --i >= 0;) {
-			float att = myattvals[i].att;
-			if ((att == 0) || (att <= colorcutoffs[0])) {
-				continue;
-			}
-			for (int j = 0; j < 10 && j < colornum; j++) {
-				if (j < 9) {
-					if (att <= colorcutoffs[j + 1]) {
-						counts[j]++;
-						break;
-					}
-				} else {
-					if (att > colorcutoffs[j]) {
-						counts[j]++;
-						break;
-					}
-				}
-			}
-		}
-
-		int[] writePos = new int[colornum];
-		for (int i = 0; i < colornum; i++) {
-			retarr[i] = new int[counts[i] * 2];
-		}
-
-		for (int i = myattvals.length; --i >= 0;) {
-			float att = myattvals[i].att;
-			if ((att == 0) || (att <= colorcutoffs[0])) {
-				continue;
-			}
-			for (int j = 0; j < 10 && j < colornum; j++) {
-				if (j < 9) {
-					if (att <= colorcutoffs[j + 1]) {
-						int p = writePos[j];
-						retarr[j][p] = myattvals[i].query;
-						retarr[j][p + 1] = myattvals[i].hit;
-						writePos[j] = p + 2;
-						break;
-					}
-				} else {
-					if (att > colorcutoffs[j]) {
-						int p = writePos[j];
-						retarr[j][p] = myattvals[i].query;
-						retarr[j][p + 1] = myattvals[i].hit;
-						writePos[j] = p + 2;
-						break;
-					}
-				}
-			}
-		}
-
-		return retarr;
+		return ConnectionRenderStyle.binConnections(
+				myattvals,
+				colornum,
+				connectionRenderStyle.isAutoScaleToThreshold(),
+				connectionRenderStyle.isPowerCompression(),
+				data.pvalue_threshold,
+				data.usescval,
+				data.p2attfactor,
+				data.p2attoffset,
+				data.colorcutoffs);
 	}
 
 	/**

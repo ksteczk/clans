@@ -124,7 +124,7 @@ public class ClusterData {
 	public java.util.Vector<SequenceGroup> seqgroupsvec = new java.util.Vector<SequenceGroup>();
 	public ArrayList<int[][]> polygons = null;
 	public boolean showSequenceGroups = false;
-	public boolean changedvals = false;
+	public volatile boolean changedvals = false;
 	public java.awt.Color[] colorarr = null;
 	public float[] colorcutoffs = null;
 	/**

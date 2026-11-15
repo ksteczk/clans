@@ -325,6 +325,13 @@ public class ProgramWindow extends javax.swing.JFrame {
 		showConnectionsCheckbox = new javax.swing.JCheckBox();
 		zoomOnSelectedButton = new javax.swing.JButton();
 		resetZoomButton = new javax.swing.JButton();
+
+		maxmoveToolbarField = new javax.swing.JTextField();
+		attFactorToolbarField = new javax.swing.JTextField();
+		attExpToolbarField = new javax.swing.JTextField();
+		repFactorToolbarField = new javax.swing.JTextField();
+		repExpToolbarField = new javax.swing.JTextField();
+		minAttractToolbarField = new javax.swing.JTextField();
 		
 		jMenuBar1 = new javax.swing.JMenuBar();
 		menu_file = new javax.swing.JMenu();
@@ -568,7 +575,10 @@ public class ProgramWindow extends javax.swing.JFrame {
 		drawbuttonpanel.add(textfield_threshold_value);
 		drawbuttonpanel.add(textfield_info_min_blast_evalue);
 		drawbuttonpanel.add(selectionButton);
-		drawbuttonpanel.add(new JLabel("")); // empty cell to shift the following components
+		drawbuttonpanel.add(createCompactParamCell(
+				"maxmove:",
+				"Maximum distance a node can move per round",
+				maxmoveToolbarField));
 		
 		// row 3
 		drawbuttonpanel.add(showSequenceNamesCheckbox);
@@ -576,6 +586,30 @@ public class ProgramWindow extends javax.swing.JFrame {
 		drawbuttonpanel.add(showConnectionsCheckbox);
 		drawbuttonpanel.add(zoomOnSelectedButton);
 		drawbuttonpanel.add(resetZoomButton);
+
+		// row 4 (Fruchterman-Reingold force parameters)
+		drawbuttonpanel.add(createCompactParamCell(
+				"Attract val:",
+				"Attraction factor (attfactor)",
+				attFactorToolbarField));
+		drawbuttonpanel.add(createCompactParamCell(
+				"Attract exp:",
+				"Attraction distance exponent (attvalpow)",
+				attExpToolbarField));
+		drawbuttonpanel.add(createCompactParamCell(
+				"Repulse val:",
+				"Repulsion factor (repfactor)",
+				repFactorToolbarField));
+		drawbuttonpanel.add(createCompactParamCell(
+				"Repulse exp:",
+				"Repulsion distance exponent (repvalpow)",
+				repExpToolbarField));
+		drawbuttonpanel.add(createCompactParamCell(
+				"Min attract:",
+				"Minimum attraction to origin (minattract)",
+				minAttractToolbarField));
+
+		syncMainToolbarParamsFromModel();
 		
 		getContentPane().add(drawbuttonpanel, java.awt.BorderLayout.SOUTH);
 
@@ -867,6 +901,65 @@ public class ProgramWindow extends javax.swing.JFrame {
 			}
 		});
 		menu_draw.add(showConnectionsFrustrationColoredCheckbox);
+
+		connectionOpacityMenu = new javax.swing.JMenu("Connection opacity");
+		javax.swing.ButtonGroup opacityGroup = new javax.swing.ButtonGroup();
+		for (final ConnectionRenderStyle.OpacityPreset preset : ConnectionRenderStyle.OpacityPreset.values()) {
+			javax.swing.JRadioButtonMenuItem item = new javax.swing.JRadioButtonMenuItem(
+					preset.getLabel(),
+					preset == draw_area.getConnectionRenderStyle().getOpacityPreset());
+			item.addActionListener(new java.awt.event.ActionListener() {
+				public void actionPerformed(java.awt.event.ActionEvent evt) {
+					draw_area.getConnectionRenderStyle().setOpacityPreset(preset);
+					draw_area.invalidateDisplayColors();
+					requestRepaint();
+				}
+			});
+			opacityGroup.add(item);
+			connectionOpacityMenu.add(item);
+		}
+		menu_draw.add(connectionOpacityMenu);
+
+		powerCompressionCheckboxMenuItem = new javax.swing.JCheckBoxMenuItem(
+				"Contrast curve for E-values (power compression)",
+				draw_area.getConnectionRenderStyle().isPowerCompression());
+		powerCompressionCheckboxMenuItem.addActionListener(new java.awt.event.ActionListener() {
+			public void actionPerformed(java.awt.event.ActionEvent evt) {
+				draw_area.getConnectionRenderStyle()
+						.setPowerCompression(powerCompressionCheckboxMenuItem.isSelected());
+				if (data != null) {
+					data.resetDrawOrder();
+				}
+				requestRepaint();
+			}
+		});
+		menu_draw.add(powerCompressionCheckboxMenuItem);
+
+		autoScaleEdgeColorsCheckboxMenuItem = new javax.swing.JCheckBoxMenuItem(
+				"Auto-scale edge colors to threshold",
+				draw_area.getConnectionRenderStyle().isAutoScaleToThreshold());
+		autoScaleEdgeColorsCheckboxMenuItem.addActionListener(new java.awt.event.ActionListener() {
+			public void actionPerformed(java.awt.event.ActionEvent evt) {
+				setAutoScaleEdgeColorsEnabled(autoScaleEdgeColorsCheckboxMenuItem.isSelected());
+				requestRepaint();
+			}
+		});
+		menu_draw.add(autoScaleEdgeColorsCheckboxMenuItem);
+
+		autoOptimizeRotateCheckboxMenuItem = new javax.swing.JCheckBoxMenuItem(
+				"Auto-optimize edges while rotating",
+				draw_area.getConnectionRenderStyle().isAutoOptimizeOnRotate());
+		autoOptimizeRotateCheckboxMenuItem.addActionListener(new java.awt.event.ActionListener() {
+			public void actionPerformed(java.awt.event.ActionEvent evt) {
+				boolean enabled = autoOptimizeRotateCheckboxMenuItem.isSelected();
+				draw_area.getConnectionRenderStyle().setAutoOptimizeOnRotate(enabled);
+				if (!enabled) {
+					clearLodSuppressionState();
+				}
+				requestRepaint();
+			}
+		});
+		menu_draw.add(autoOptimizeRotateCheckboxMenuItem);
 
 		showorigcheckbox.setText("Show origin");
 		menu_draw.add(showorigcheckbox);
@@ -1223,6 +1316,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 			zoom_factor = 0.1f;
 		}
 
+		notifyWheelInteraction();
 		setZoom(zoom_factor);
 	}
 
@@ -3195,6 +3289,9 @@ public class ProgramWindow extends javax.swing.JFrame {
 		}
 	
 		mouse_is_pressed = true;
+		if (!inSelectionMode()) {
+			stopLodRestoreTimers();
+		}
 		
 		if (inSelectionMode()) {
 			mousemove[0] = 0;
@@ -3274,11 +3371,15 @@ public class ProgramWindow extends javax.swing.JFrame {
 		
 		} else {
 			if (evt.isShiftDown()) {
+				isDraggingView = true;
+				markLodSuppressionIfLargeGraph();
 				draw_area.xTranslate = evt.getX() - mousestart[0] + translate[0];
 				draw_area.yTranslate = evt.getY() - mousestart[1] + translate[1];
 			} else if (moveseqs) {
 
 			} else {
+				isDraggingView = true;
+				markLodSuppressionIfLargeGraph();
 				mousemove[0] = evt.getX() - mousestart[0];
 				mousemove[1] = evt.getY() - mousestart[1];
 			}
@@ -3341,6 +3442,12 @@ public class ProgramWindow extends javax.swing.JFrame {
 		mousemove[0] = 0;
 		mousemove[1] = 0;
 		mouse_is_pressed = false;
+		if (isDraggingView) {
+			isDraggingView = false;
+			if (isLodEdgeSuppressionActive) {
+				scheduleLodRestoreTimer();
+			}
+		}
 
 		if (moveseqs) {
 			moveseqs = false;
@@ -3587,6 +3694,21 @@ public class ProgramWindow extends javax.swing.JFrame {
 	private javax.swing.JTextField textfield_threshold_value;
 	private javax.swing.JTextField textfield_info_min_blast_evalue;
 	private javax.swing.JTextField roundsCompletedTextfield;
+	private javax.swing.JTextField maxmoveToolbarField;
+	private javax.swing.JTextField attFactorToolbarField;
+	private javax.swing.JTextField attExpToolbarField;
+	private javax.swing.JTextField repFactorToolbarField;
+	private javax.swing.JTextField repExpToolbarField;
+	private javax.swing.JTextField minAttractToolbarField;
+	private javax.swing.JMenu connectionOpacityMenu;
+	private javax.swing.JCheckBoxMenuItem powerCompressionCheckboxMenuItem;
+	private javax.swing.JCheckBoxMenuItem autoScaleEdgeColorsCheckboxMenuItem;
+	private javax.swing.JCheckBoxMenuItem autoOptimizeRotateCheckboxMenuItem;
+	private boolean isDraggingView = false;
+	private boolean isLodEdgeSuppressionActive = false;
+	private boolean isWheelOpaqueLodActive = false;
+	private javax.swing.Timer lodRestoreTimer = null;
+	private javax.swing.Timer wheelOpaqueRestoreTimer = null;
 	
 
 	/**
@@ -3749,6 +3871,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 		
 		reenableButtonAfterStoppingComputation = true;
 
+		applyMainToolbarParamsToModel(false);
 		updateOptionValuesFromOptionsWindow();
 
 		initializeComputationThread(); // thread cannot be restarted
@@ -3836,6 +3959,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 	void resetGraph() {
 		data.changedvals = false;
 
+		applyMainToolbarParamsToModel(false);
 		updateOptionValuesFromOptionsWindow();
 
 		if (!isComputing()) {
@@ -4035,6 +4159,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 		if (options_window != null) {
 			options_window.refreshValuesFromModel();
 		}
+		syncMainToolbarParamsFromModel();
 
 		textfield_info_min_blast_evalue.setText(String.valueOf(data.maxvalfound));
 		updateRoundsCompletedTextfield();
@@ -4137,6 +4262,197 @@ public class ProgramWindow extends javax.swing.JFrame {
 		if (refresh_values_from_model) {
 			options_window.refreshValuesFromModel();
 		}
+		syncMainToolbarParamsFromModel();
+	}
+
+	/**
+	 * Creates a compact labeled text field cell for the main bottom toolbar and binds live commit listeners.
+	 */
+	private javax.swing.JPanel createCompactParamCell(String labelText, String tooltip, javax.swing.JTextField field) {
+		javax.swing.JPanel cell = new javax.swing.JPanel();
+		javax.swing.JLabel label = new javax.swing.JLabel(labelText);
+		label.setToolTipText(tooltip);
+		field.setToolTipText(tooltip);
+		ModernUiTheme.styleCompactParamCell(cell, label, field);
+		field.addActionListener(new java.awt.event.ActionListener() {
+			public void actionPerformed(java.awt.event.ActionEvent evt) {
+				applyMainToolbarParamsToModel(true);
+			}
+		});
+		field.addFocusListener(new java.awt.event.FocusAdapter() {
+			@Override
+			public void focusLost(java.awt.event.FocusEvent e) {
+				applyMainToolbarParamsToModel(false);
+			}
+		});
+		return cell;
+	}
+
+	/**
+	 * Parses and applies parameters from the main toolbar fields into {@link ClusterData},
+	 * keeping {@link WindowOptions} synchronized.
+	 */
+	void applyMainToolbarParamsToModel(boolean showErrorDialog) {
+		if (data == null || maxmoveToolbarField == null) {
+			return;
+		}
+		String tmpstr = "";
+		try {
+			tmpstr = maxmoveToolbarField.getText().trim();
+			float maxmoveVal = Float.parseFloat(tmpstr);
+
+			tmpstr = attFactorToolbarField.getText().trim();
+			float attVal = Float.parseFloat(tmpstr);
+
+			tmpstr = attExpToolbarField.getText().trim();
+			int attExpVal = Integer.parseInt(tmpstr);
+
+			tmpstr = repFactorToolbarField.getText().trim();
+			float repVal = Float.parseFloat(tmpstr);
+
+			tmpstr = repExpToolbarField.getText().trim();
+			int repExpVal = Integer.parseInt(tmpstr);
+
+			tmpstr = minAttractToolbarField.getText().trim();
+			double minAttVal = Double.parseDouble(tmpstr);
+
+			data.maxmove = maxmoveVal;
+			data.attfactor = attVal;
+			data.attvalpow = attExpVal;
+			data.repfactor = repVal;
+			data.repvalpow = repExpVal;
+			data.minattract = minAttVal;
+
+			if (options_window != null) {
+				options_window.refreshValuesFromModel();
+			}
+			if (isComputing()) {
+				data.changedvals = true;
+			}
+		} catch (NumberFormatException e) {
+			if (showErrorDialog) {
+				javax.swing.JOptionPane.showMessageDialog(this, "ERROR, unable to parse number from '" + tmpstr + "'");
+			}
+			syncMainToolbarParamsFromModel();
+		}
+	}
+
+	/**
+	 * Updates the main toolbar parameter text fields from {@link ClusterData}.
+	 */
+	void syncMainToolbarParamsFromModel() {
+		if (data == null || maxmoveToolbarField == null) {
+			return;
+		}
+		Runnable updateTask = new Runnable() {
+			@Override
+			public void run() {
+				maxmoveToolbarField.setText(String.valueOf(data.maxmove));
+				attFactorToolbarField.setText(String.valueOf(data.attfactor));
+				attExpToolbarField.setText(String.valueOf(data.attvalpow));
+				repFactorToolbarField.setText(String.valueOf(data.repfactor));
+				repExpToolbarField.setText(String.valueOf(data.repvalpow));
+				minAttractToolbarField.setText(String.valueOf(data.minattract));
+			}
+		};
+		if (javax.swing.SwingUtilities.isEventDispatchThread()) {
+			updateTask.run();
+		} else {
+			javax.swing.SwingUtilities.invokeLater(updateTask);
+		}
+	}
+
+	public void setAutoScaleEdgeColorsEnabled(boolean enabled) {
+		draw_area.getConnectionRenderStyle().setAutoScaleToThreshold(enabled);
+		if (autoScaleEdgeColorsCheckboxMenuItem != null
+				&& autoScaleEdgeColorsCheckboxMenuItem.isSelected() != enabled) {
+			autoScaleEdgeColorsCheckboxMenuItem.setSelected(enabled);
+		}
+		if (data != null) {
+			data.resetDrawOrder();
+		}
+	}
+
+	boolean isRotatingView() {
+		return isDraggingView || isWheelOpaqueLodActive;
+	}
+
+	boolean shouldHideEdgesForLod() {
+		return isDraggingView || isLodEdgeSuppressionActive;
+	}
+
+	private void markLodSuppressionIfLargeGraph() {
+		if (draw_area == null || data == null || !showConnectionsCheckbox.isSelected()) {
+			return;
+		}
+		if (!draw_area.getConnectionRenderStyle().isAutoOptimizeOnRotate()) {
+			return;
+		}
+		int visibleEdges = ConnectionRenderStyle.countVisibleEdges(data.draworder);
+		if (visibleEdges >= ConnectionRenderStyle.LOD_HIDE_EDGES_THRESHOLD) {
+			isLodEdgeSuppressionActive = true;
+		}
+	}
+
+	private void notifyWheelInteraction() {
+		if (draw_area == null || data == null || !showConnectionsCheckbox.isSelected()) {
+			return;
+		}
+		if (!draw_area.getConnectionRenderStyle().isAutoOptimizeOnRotate()) {
+			return;
+		}
+		int visibleEdges = ConnectionRenderStyle.countVisibleEdges(data.draworder);
+		if (visibleEdges >= ConnectionRenderStyle.LOD_HIDE_EDGES_THRESHOLD) {
+			isLodEdgeSuppressionActive = true;
+			scheduleLodRestoreTimer();
+		} else if (visibleEdges >= ConnectionRenderStyle.LOD_OPAQUE_EDGE_THRESHOLD) {
+			isWheelOpaqueLodActive = true;
+			scheduleWheelOpaqueRestoreTimer();
+		}
+	}
+
+	private void stopLodRestoreTimers() {
+		if (lodRestoreTimer != null) {
+			lodRestoreTimer.stop();
+		}
+		if (wheelOpaqueRestoreTimer != null) {
+			wheelOpaqueRestoreTimer.stop();
+		}
+	}
+
+	private void clearLodSuppressionState() {
+		stopLodRestoreTimers();
+		isLodEdgeSuppressionActive = false;
+		isWheelOpaqueLodActive = false;
+	}
+
+	private void scheduleLodRestoreTimer() {
+		if (lodRestoreTimer == null) {
+			lodRestoreTimer = new javax.swing.Timer(ConnectionRenderStyle.LOD_RESTORE_DELAY_MS,
+					new java.awt.event.ActionListener() {
+						public void actionPerformed(java.awt.event.ActionEvent evt) {
+							if (!isDraggingView) {
+								isLodEdgeSuppressionActive = false;
+								draw_area.repaint();
+							}
+						}
+					});
+			lodRestoreTimer.setRepeats(false);
+		}
+		lodRestoreTimer.restart();
+	}
+
+	private void scheduleWheelOpaqueRestoreTimer() {
+		if (wheelOpaqueRestoreTimer == null) {
+			wheelOpaqueRestoreTimer = new javax.swing.Timer(250, new java.awt.event.ActionListener() {
+				public void actionPerformed(java.awt.event.ActionEvent evt) {
+					isWheelOpaqueLodActive = false;
+					draw_area.repaint();
+				}
+			});
+			wheelOpaqueRestoreTimer.setRepeats(false);
+		}
+		wheelOpaqueRestoreTimer.restart();
 	}
 
 	/**
