@@ -1,0 +1,87 @@
+% !TEX program = xelatex
+\documentclass[10pt,a4paper]{article}
+\input{preamble.tex}
+
+\begin{document}
+
+% ==============================================================================
+% SWISS CORPORATE COVER PAGE (PURE WHITE BACKGROUND)
+% ==============================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+
+{\color{Navy}\rule{\textwidth}{2.8pt}}\\[-3pt]
+{\color{Teal}\rule{\textwidth}{1.0pt}}
+
+\vspace{16mm}
+
+{\footnotesize\bfseries\color{Teal}\addfontfeature{LetterSpace=8.0}REFERENCE MANUAL \textperiodcentered{} ALGORITHMIC COMPENDIUM \textperiodcentered{} PERFORMANCE GUIDE}
+
+\vspace{5mm}
+{\fontsize{30}{34}\selectfont\bfseries\color{Navy}CLANS Encyclopedia}
+
+\vspace{3mm}
+{\fontsize{13}{18}\selectfont\color{Teal}CLuster ANalysis of Sequences --- Modernized Java 21, BLAST+ \& CUDA GPU Edition}
+
+\vspace{12mm}
+
+\begin{ScopeBox}{Scope of This Reference Volume}
+This volume provides an authoritative, self-contained technical reference for \textbf{CLANS} (\textit{CLuster ANalysis of Sequences}), unifying the biological formulation of \textbf{Frickey \& Lupas (2004)} with the complete set of GUI studios, command-line options, file formats, and modernized Java~21 engineering upgrades: Structure-of-Arrays + CSR Fruchterman--Reingold physics, NVIDIA CUDA JNI acceleration, BLAST+ (\code{-mt\_mode 1}) checkpointing, adaptive superfamily edge scaling, 22$\times$ faster alpha line rasterization, and publication-grade PNG/Vector PDF figure export (\ui{File $\rightarrow$ Generate image...}).
+\end{ScopeBox}
+
+\vspace{8mm}
+
+\begin{KeepTableTogether}
+\begin{tabularx}{\textwidth}{L{4.2cm} Y}
+\toprule
+\thead{System Component} & \thead{Verified Specification} \\
+\midrule
+Original Formulation & Frickey T. \& Lupas A., \textit{Bioinformatics} 20(18):3702--3704 (2004) \\
+Target Runtime & Java 21+ (Material-UI Swing GUI \& Headless Batch CLI) \\
+Layout Solvers & CPU SoA+CSR \code{PersistentPool} (\code{-cpu N}) \& CUDA JNI (\code{-gpu T}) \\
+Default Search Backend & NCBI BLAST+ (\code{blastp -mt\_mode 1} + \code{makeblastdb}); optional \code{-blastpgp} \\
+Default Physics Tuning & Corrected momentum (\code{-fixmomentum T}), \code{maxmove = 0.01}, refresh every 100 rounds \\
+Default Edge Rendering & Superfamily empirical quantile scaling + Balanced alpha (\code{80..240}) + Rotation LOD \\
+Publication Export & Transparent ARGB PNG \& Vector PDF~1.4 (\ui{File $\rightarrow$ Generate image...}) with footer legend \\
+Build \& Test Suite & Self-contained \code{target/clans.jar} via Maven~3.8+ (43 JUnit~5 tests) \\
+Revision Date & November 16, 2026 \\
+\bottomrule
+\end{tabularx}
+\end{KeepTableTogether}
+
+\vfill
+
+{\color{RuleGray}\rule{\textwidth}{0.5pt}}\\[-1pt]
+\begin{minipage}{\textwidth}
+\footnotesize\color{Muted}
+Prepared directly from the modernized CLANS codebase, JUnit~5 regression suite, and hardware benchmarks on AMD EPYC 7702P (64 cores / 128 threads) and NVIDIA A100 80GB PCIe. All defaults, equations, flags, and UI controls reflect verified source behavior. Source files are located in \code{docs/clans\_encyclopedia/}.
+\end{minipage}
+
+\end{titlepage}
+
+\setcounter{page}{2}
+
+% ==============================================================================
+% TABLE OF CONTENTS (SINGLE CLEAN PAGE)
+% ==============================================================================
+\setcounter{tocdepth}{3}
+{
+\setlength{\parskip}{1.2pt}
+\linespread{1.05}\selectfont
+\small
+\tableofcontents
+}
+\clearpage
+
+% ==============================================================================
+% DOCUMENT BODY
+% ==============================================================================
+\input{sections/01_overview.tex}
+\input{sections/02_math.tex}
+\input{sections/03_benchmarks.tex}
+\input{sections/04_cli.tex}
+\input{sections/05_gui.tex}
+\input{sections/06_formats.tex}
+\input{sections/07_build_faq.tex}
+
+\end{document}

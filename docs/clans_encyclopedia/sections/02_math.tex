@@ -1,0 +1,66 @@
+\section{Mathematical \& Algorithmic Foundations}
+
+\subsection{Converting BLAST HSPs into Edge Attraction Weights}
+Given a sequence pair $(i, j)$ with BLAST HSP probability/P-value vector $\mathbf{p} = (p_1, p_2, \dots, p_k)$ filtered by \flag{-eval} and normalized against effective search space:
+\begin{itemize}
+    \item \textbf{Simple Attraction (\ui{Misc $\rightarrow$ Complex attraction} unchecked):} Only the strongest (smallest) $p_{\min} = \min_r p_r$ is retained: $w = -\ln(p_{\min})$.
+    \item \textbf{Complex Attraction (default, checked):} Assuming HSP independence across distinct alignment segments, P-values are multiplied prior to taking the logarithm: $w = -\ln\!\left(\prod_{r=1}^k p_r\right)$. Multiple non-overlapping conserved domains therefore exert stronger attraction than a single short match.
+    \item \textbf{Cutoffs \& Identity Sentinel:} Pairs worse than the active P-value threshold ($p > \text{pval}$) receive weight $0$ and are omitted from the CSR attraction graph (they still repel each other). Exact $p = 0$ identities are flagged with sentinel \code{-1} before normalization, where they are assigned maximum attraction $1.0$.
+    \item \textbf{Normalization \& Rescaling:} After symmetrizing reciprocal BLAST hits ($q \leftrightarrow h$ averaged), weights are linearly mapped to $[0, 1]$:
+    \[
+        a_{ij} = \frac{w_{ij} - a_{\min}}{a_{\max} - a_{\min}},
+    \]
+    where $a_{\min} = 0$ by default, or $a_{\min} = \min_{(u,v):\, w_{uv} > 0} w_{uv}$ when \ui{Misc $\rightarrow$ Rescale attraction values} is enabled.
+    \item \textbf{Bit-Score Mode (\flag{-scval}):} When normalized bit-scores per column are used instead of P-values, raw HSP scores are summed directly without $-\ln(\cdot)$ transformation and without division by $a_{\max}$ unless rescaling is enabled.
+\end{itemize}
+
+\subsection{Modified Fruchterman--Reingold Equations of Motion}
+In every iteration $t$, each active sequence $i \in \{0, \dots, N-1\}$ experiences three force components in 3D ($\mathbb{R}^3$) or 2D ($\mathbb{R}^2$ when \ui{Cluster in 2D} is enabled). Let $\mathbf{d}_{ij} = \mathbf{x}_j - \mathbf{x}_i$ and $d_{ij} = \|\mathbf{d}_{ij}\|_2$.
+
+\begin{enumerate}
+    \item \textbf{All-Pairs Repulsion ($O(N^2)$):} Every sequence repels every other sequence $j \neq i$ (using an algebraic fast path for the default exponent $p_{\text{rep}} = 1$, where division avoids \code{sqrt}):
+    \[
+        \mathbf{F}_i^{\text{rep}} = -\text{repfac} \sum_{j \neq i} \frac{\mathbf{x}_j - \mathbf{x}_i}{d_{ij}^{p_{\text{rep}}+1}}, \qquad \text{repfac} = \text{repfactor} \cdot \text{maxmove}.
+    \]
+    \item \textbf{Sparse Edge Attraction ($O(E)$ via CSR):} For each directed edge $(i, j)$ in the CSR adjacency list with weight $a_{ij} > 0$:
+    \[
+        \mathbf{F}_i^{\text{att}} = \text{attfactor} \sum_{j \in \mathcal{N}(i)} a_{ij}\, d_{ij}^{p_{\text{att}}-1}\, (\mathbf{x}_j - \mathbf{x}_i).
+    \]
+    At default $p_{\text{att}} = 1$, attraction acts like a Hookean spring proportional to $a_{ij}\mathbf{d}_{ij}$ without needing \code{sqrt}.
+    \item \textbf{Origin Gravity (\ui{min. attraction}):} A weak central restoring force prevents disconnected sequence islands from drifting apart indefinitely:
+    \[
+        \mathbf{F}_i^{\text{grav}} = -\text{minattract} \cdot \mathbf{x}_i.
+    \]
+    Identical overlapping coordinates ($d_{ij} = 0$) receive a deterministic small symmetry-breaking perturbation so coordinates never produce \code{NaN}.
+    \item \textbf{Velocity Clamping, Cooling \& Momentum:} Total force $\mathbf{F}_i = \mathbf{F}_i^{\text{rep}} + \mathbf{F}_i^{\text{att}} + \mathbf{F}_i^{\text{grav}}$ is normalized by $1/N$, clamped to maximum step norm \code{maxmove}, and blended with the previous velocity using dampening factor $\delta \in [0, 1]$:
+    \[
+        \mathbf{v}_i^{(t)} = \operatorname{clamp}_{\text{maxmove}}\!\left(\frac{\mathbf{F}_i}{N}\right), \qquad
+        \text{currcool}_t = \text{currcool}_{t-1} \cdot \text{cooling}, \qquad
+        \Delta \mathbf{x}_i^{(t)} = \text{currcool}_t \cdot \left[(1 - \delta)\mathbf{v}_i^{(t-1)} + \mathbf{v}_i^{(t)}\right].
+    \]
+\end{enumerate}
+
+\begin{NavyNoteBox}{Why \code{-fixmomentum T} Changes Convergence vs. Legacy \code{clans\_orig.jar}}
+In original CLANS, \code{ClusterMethods.shiftMovementsToLastMovements} cleared the backup vector incorrectly during step advancement, effectively computing $(1 - \delta)\mathbf{v}_i^{(t)} + \mathbf{v}_i^{(t)}$ (a rescaled copy of the current step rather than carrying over prior velocity). With \flag{-fixmomentum T} (now default), true inertial momentum accelerates cluster collapse along smooth trajectories and suppresses oscillation. Pass \flag{-fixmomentum F} only when reproducing historical \code{clans\_orig.jar} coordinates bit-for-bit.
+\end{NavyNoteBox}
+
+\subsection{Edge Color Scaling \& Porter--Duff Alpha Compositing}
+Visual edge coloring maps positive weights $a_{ij} > 0$ into $B = 10$ ordered palette buckets $b \in \{0, \dots, 9\}$ \emph{without} altering physics attraction arrays (\code{ConnectionRenderStyle.java}):
+\begin{itemize}
+    \item \textbf{Adaptive / Superfamily (Quantile) — Default:} Deterministically draws an evenly strided sample of up to $M = 131{,}072$ positive edge weights, sorts them, and extracts exact empirical quantile cutoffs $c_0 \le \dots \le c_{B-2}$ (with tie-aware midpoint assignment and preservation of maximal exact hits in bucket $B-1$). Even when $99\%$ of a PSI-CD-HIT superfamily lies between $10^{-5}$ and $10^{-36}$ while outliers reach $4.9\times 10^{-324}$, every visual bucket receives $\approx 10\%$ of visible connections, maximizing structural contrast.
+    \item \textbf{Power Contrast ($-\log_{10}$):} Normalizes score $s = a_{ij}\cdot\text{p2attfactor} + \text{p2attoffset}$ relative to $[s_{\min}, s_{\max}]$ anchored at the active P-value threshold, then applies $t' = t^{\gamma}$ with $\gamma = 0.65$ to lift mid-range homologous bridges out of near-white gray.
+    \item \textbf{Linear ($-\log_{10}$) \& Custom Cutoffs:} Linear maps $t \in [0, 1]$ proportionally between active threshold and best observed hit; Custom Cutoffs apply manual boundaries configured in \ui{Draw $\rightarrow$ Change color (dot connections)}.
+    \item \textbf{Porter--Duff \code{SRC\_OVER} Compositing:} Both \code{drawAlphaLinesToBuffer} (viewport) and transparent ARGB PNG export blend pixels directly in primitive \code{int[]} arrays using exact integer \code{SRC\_OVER}:
+    \[
+        A_{\text{out}} = A_{\text{src}} + \operatorname{round}\!\left(\frac{A_{\text{dst}}(255 - A_{\text{src}})}{255}\right), \qquad
+        C_{\text{out}} = \frac{C_{\text{src}} A_{\text{src}} + C_{\text{dst}} A_{\text{dst}}(1 - A_{\text{src}}/255)}{A_{\text{out}}}.
+    \]
+\end{itemize}
+
+\subsection{Automated Cluster Detection (\code{ClusterDetection.java})}
+Through \ui{Windows $\rightarrow$ Find clusters} (or headless \flag{-clusterConvex T}), CLANS identifies discrete sequence clusters via three graph algorithms, optionally paired with jackknife resampling ($R$ replicates, default $100$):
+\begin{itemize}
+    \item \textbf{N-Linkage Clustering (Default):} Connected components ($k=1$) or iterative highest-degree $k$-connected seed expansion ($k > 1$), discarding components smaller than \code{minseqs}.
+    \item \textbf{Convex Clustering:} Greedy modularity-like agglomeration maximizing average pairwise attraction $\bar{a}(u, C)$ to candidate cluster $C$ until $\bar{a}(u, C) < X \cdot \sigma$ ($X = \text{\code{stdevCutoff}}$, default $0.5$).
+    \item \textbf{Network-Based Clustering:} Iterative weighted label propagation with optional global-average and offset correction, converging typically within $5$--$6$ rounds.
+\end{itemize}

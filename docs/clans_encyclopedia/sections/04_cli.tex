@@ -1,0 +1,119 @@
+\section{Complete Command-Line Reference (\code{clans.jar} \& \code{clans.conf})}
+
+\subsection{Invocation Syntax, JVM Memory Flags \& \code{clans.conf} Precedence}
+Every option below can also be stored in a configuration file (\code{clans.conf} in the working directory or specified via \flag{-conf}), using \code{\#} for comments. Arguments passed on the command line always override settings read from \code{clans.conf}.
+
+\begin{CodeBlock}{Standard JVM Invocation}
+java -Xmx8g -jar target/clans.jar [options]
+\end{CodeBlock}
+
+\begin{itemize}
+    \item \flag{-Xmx<size>}: Crucial JVM flag setting maximum heap memory (e.g., \code{-Xmx4g}, \code{-Xmx20g}). Datasets with $> 10{,}000$ sequences or millions of HSPs exceed default JVM heap limits.
+    \item \textbf{Single bare argument shortcut:} Running \code{java -jar clans.jar project.clans} (no leading dash) is equivalent to \flag{-load project.clans}.
+    \item \textbf{Remote X11 Auto-Safeguard:} When \code{DISPLAY} points to a remote X server (such as SSH forwarding or Windows VcXsrv) and \flag{-nographics} is false, \code{Main.configureRemoteX11Defaults()} automatically disables Java2D XRender and X11 server pixmap caching prior to AWT initialization to prevent \code{BadDrawable}/\code{Xlib} crashes.
+\end{itemize}
+
+\subsection{General, Input/Output \& Mode Control Options}
+\begin{KeepTableTogether}
+\footnotesize
+\begin{tabularx}{\textwidth}{L{2.8cm} L{2.2cm} L{1.6cm} Y}
+\toprule
+\thead{Option \& Value} & \thead{Aliases} & \thead{Default} & \thead{Behavior \& Consequences} \\
+\midrule
+\flag{-help} & \code{--help}, \code{-?}, \code{?} & --- & Prints a structured CLI summary table and exits cleanly (\code{0}). \\
+\flag{-conf <file>} & \code{-c} & \code{clans.conf} & Configuration file read before command-line flags are parsed. \\
+\flag{-infile <file>} & \code{-i}, \code{-in} & \code{stdin} & Input FASTA protein sequence file. Triggers database formatting and all-vs-all BLAST search (unless satisfied from cache). \\
+\flag{-load <file>} & \code{-l} & \code{null} & Loads an existing \code{.clans} project directly, skipping BLAST and setting \flag{-docalc F} unless \flag{-rounds} is given. \\
+\flag{-saveto <file>} & --- & \code{null} & Output \code{.clans} path for headless runs: exports after \flag{-infile -nographics T}, \flag{-load} with \flag{-rounds $\ge 0$}, or \flag{-olddata -newseqs -nographics T}. \\
+\flag{-docalc <T|F>} & --- & \code{T} & \code{T} runs BLAST/layout computation; \code{F} opens an empty GUI window so you can open projects via \ui{File $\rightarrow$ Load Run}. \\
+\flag{-nographics <T|F>} & --- & \code{F} & \code{T} disables Swing windows completely (headless BLAST cache generation, headless clustering, and \flag{-saveto} export). \\
+\flag{-verbose <n>} & \code{-v} & \code{1} & Console diagnostic verbosity (\code{0} minimal; higher emits BLAST commands, matrices, and timings). \\
+\bottomrule
+\end{tabularx}
+\end{KeepTableTogether}
+
+\subsection{Layout Physics, Hardware Acceleration \& Headless Clustering}
+\begin{KeepTableTogether}
+\footnotesize
+\begin{tabularx}{\textwidth}{L{3.1cm} L{1.9cm} L{1.2cm} Y}
+\toprule
+\thead{Option \& Value} & \thead{Aliases} & \thead{Default} & \thead{Behavior \& Consequences} \\
+\midrule
+\flag{-cpu <n>} & --- & \code{1} & Worker threads passed to \code{FruchtermanReingoldEngine} (\code{PersistentPool}) and external BLAST (\code{-num\_threads} or legacy \code{-a}). \\
+\flag{-gpu [T|F]} & --- & \code{F} & Enables VRAM-resident CUDA JNI kernel execution (bare \flag{-gpu} implies \code{T}). Safely warns and falls back to multi-threaded CPU if CUDA is unavailable. \\
+\flag{-rounds <n>} & \code{-dorounds} & \code{-1} & Iteration limit (\code{-1} = unlimited in GUI until stopped; $\ge 0$ runs headless optimization when paired with \flag{-load + -saveto} or \flag{-newseqs}). \\
+\flag{-fixmomentum <T|F>} & --- & \code{T} & \code{T} preserves previous iteration velocities accurately via \code{lastMove}; \code{F} restores legacy zeroing behavior for exact \code{clans\_orig.jar} regression. \\
+\flag{-initialize <T|F>} & --- & \code{F} & \code{T} randomizes all sequence coordinates and resets round counters before headless \flag{-load -rounds} clustering. \\
+\flag{-savepos <T|F>} & --- & \code{F} & Appends 3D coordinates per round into \code{<input>.savepos} for trajectory inspection or crash recovery (adds disk overhead). \\
+\flag{-clusterConvex <T|F>} & --- & \code{F} & Runs Convex Clustering after headless iterations and embeds detected clusters as \code{<seqgroups>} blocks inside \flag{-saveto}. \\
+\flag{-minClusterSeqNum <n>} & \code{-min} & \code{2} & Minimum sequence count per cluster emitted by \flag{-clusterConvex T}. \\
+\flag{-stdevCutoff <x>} & \code{-std} & \code{0.5} & Attraction threshold multiplier ($X \cdot \sigma$) governing cluster tightness in \flag{-clusterConvex T}. \\
+\flag{-eval <x>} & \code{-e} & \code{10} & Maximum E-value retained during BLAST HSP collection; if \code{eval < pval}, \flag{-pval} is clamped down to match. \\
+\flag{-pval <x>} & \code{-p} & \code{0.1} & Maximum normalized P-value ($E/\text{eff\_space}$) included in attractive edges. \\
+\flag{-scval <x>} & \code{-sc} & \code{-1} & Minimum normalized bit-score per alignment column; when $\ge 0$, overrides E/P-value filtering. \\
+\bottomrule
+\end{tabularx}
+\end{KeepTableTogether}
+
+\subsection{BLAST+ Backend, Legacy \code{blastpgp} Mode \& Cache Controls}
+\begin{KeepTableTogether}
+\footnotesize
+\begin{tabularx}{\textwidth}{L{2.85cm} L{1.85cm} L{2.75cm} Y}
+\toprule
+\thead{Option \& Value} & \thead{Aliases} & \thead{Default} & \thead{Behavior \& Consequences} \\
+\midrule
+\flag{-blastpgp [T|F]} & \code{-legacyblast} & \code{F} & Switches from default BLAST+ (\code{blastp + makeblastdb}) back to legacy \code{blastpgp + formatdb -p T} using \code{-a <cpu>}. Bare \flag{-blastpgp} equals \code{T}. \\
+\flag{-mt\_mode <0|1|2>} & \code{-mtmode} & \code{1} & BLAST+ multi-threading mode alongside \code{-num\_threads}: \code{0} auto, \code{1} split by queries (default, fastest), \code{2} split by database. \\
+\flag{-blastpath "<cmd>"} & \code{-blast} & \code{"blastp "} & BLAST executable and custom flags (defaults to \code{"blastpgp"} under \flag{-blastpgp}). Do not embed \code{-evalue}; use \flag{-eval}. \\
+\flag{-formatdbpath "<cmd>"} & \code{-fdb} & \code{"makeblastdb -dbtype prot"} & Database formatting tool and flags (defaults to \code{"formatdb -p T"} under \flag{-blastpgp}). \\
+\flag{-blastblocks <n>} & \code{-bb} & \code{50} & Query sequences grouped per BLAST invocation block. Smaller blocks flush checkpoints more often; larger blocks amortize startup. \\
+\flag{-addblastvb <T|F>} & --- & \code{T} & When $N > 250$, caps hit lists to $N$ (\code{-num\_descriptions N -num\_alignments N} for BLAST+; \code{-v N -b N} for legacy). \\
+\flag{-tmpblasthsp <file>} & \code{-blastsavefile} & \code{tmpblasthsp\_}\allowbreak\code{<base>.txt} & Overrides the project-isolated HSP cache path derived automatically from input basenames. \\
+\flag{-readblast <T|F>} & --- & \code{T} & \code{T} resumes completed queries marked \code{\# done for:} from cache; \code{F} overwrites the cache and runs from scratch. \\
+\flag{-referencedb "<dbs>"} & \code{-refdb} & \code{""} & Space-separated reference databases for multi-round PSI-BLAST profile building or homolog enrichment. \\
+\flag{-cmd "<prefix>"} & --- & \code{""} & Shell prefix prepended to external BLAST/formatter calls (e.g., \code{"nice -n 10"}). \\
+\flag{-lowmem <T|F>} & --- & \code{F} & Legacy compatibility switch for low-memory temporary file handling. \\
+\flag{-skipcheckdone <T|F>} & --- & \code{T} & Controls \code{DONE} marker verification during checkpoint scanning. \\
+\bottomrule
+\end{tabularx}
+\end{KeepTableTogether}
+
+\begin{TipBox}{Safe Concurrent Execution \& Project-Isolated BLAST Caching}
+Running multiple CLANS instances in the same folder previously corrupted shared \code{tmpblasthsp.txt} and scratch database files. Modern CLANS derives dataset-specific cache filenames (\code{tmpblasthsp\_kinases.txt} or \code{tmpblasthsp\_base+extra.txt}) and allocates process-scoped scratch prefixes (\code{.clanstmp\_<pid>\_...}) cleaned up inside \code{finally} blocks. Separate runs in one workspace never collide.
+\end{TipBox}
+
+\subsection{Incremental Sequence Addition \& Homolog Enrichment (\flag{-olddata} + \flag{-newseqs})}
+\begin{KeepTableTogether}
+\footnotesize
+\begin{tabularx}{\textwidth}{L{3.3cm} L{1.4cm} L{1.4cm} Y}
+\toprule
+\thead{Option \& Value} & \thead{Aliases} & \thead{Default} & \thead{Behavior \& Consequences} \\
+\midrule
+\flag{-olddata <file>} & --- & \code{""} & Existing clustered \code{.clans} project to extend without re-running full all-vs-all BLAST. \\
+\flag{-newseqs <file>} & --- & \code{""} & FASTA file of new sequences to merge into \flag{-olddata}. During layout, old positions stay fixed unless released; runs multi-threaded with \flag{-cpu > 1}. \\
+\flag{-exhaustive <0|1|2>} & --- & \code{1} & Search scope when merging: \code{0} = one-way (\code{new $\rightarrow$ all}, mirrored), \code{1} = backvalidation (\code{new $\rightarrow$ all} plus reverse search for hit old sequences), \code{2} = full recompute. \\
+\flag{-enrichseqs <T|F>} & --- & \code{F} & Expands sparse \flag{-newseqs} queries by harvesting homologous representatives from \flag{-referencedb}. \\
+\flag{-gatherseqseval <x>} & --- & \code{1e-10} & Maximum E-value for collecting candidate homologs during enrichment. \\
+\flag{-rmseqseval <x>} & --- & \code{1e-25} & Redundancy filter collapsing nearly identical enriched duplicates below this E-value. \\
+\flag{-maxenrichseqsnum <n>} & --- & \code{-1} & Caps enriched sequences per query (\code{-1} = unlimited; set e.g. \code{5000} for giant families). \\
+\bottomrule
+\end{tabularx}
+\end{KeepTableTogether}
+
+\subsection{Practical CLI Recipes}
+\begin{CodeBlock}{Production Command-Line Examples}
+# 1. All-vs-all BLAST+ clustering with 16 CPU threads (-mt_mode 1 default):
+java -Xmx8g -jar target/clans.jar -infile proteins.fasta -cpu 16 -eval 1e-4 -pval 1e-4
+
+# 2. High-speed headless GPU optimization + automatic convex cluster groups:
+java -Xmx16g -jar target/clans.jar -load dataset.clans -gpu T -rounds 5000 -clusterConvex T -stdevCutoff 0.5 -saveto dataset_gpu.clans
+
+# 3. Legacy blastpgp PSI-BLAST profile run against NR90 reference DB:
+java -Xmx8g -jar target/clans.jar -infile query.fasta -blastpgp -blastpath "blastpgp -j 3 -h 0.001" -referencedb nr90 -cpu 16
+
+# 4. Multi-threaded incremental addition of new sequences in headless mode:
+java -Xmx8g -jar target/clans.jar -olddata base.clans -newseqs extra.fasta -cpu 8 -exhaustive 1 -rounds 300 -nographics T -saveto merged.clans
+
+# 5. Force fresh BLAST+ recompute into a custom scratch cache without GUI:
+java -Xmx8g -jar target/clans.jar -infile batch.fasta -cpu 16 -readblast F -tmpblasthsp /scratch/batch_hsp.txt -nographics T
+\end{CodeBlock}

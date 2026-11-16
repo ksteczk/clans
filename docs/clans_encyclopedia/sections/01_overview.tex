@@ -1,0 +1,48 @@
+\section{Scientific Rationale \& Modernization Overview}
+
+\subsection{Why Pairwise Similarity Graphs Beat Top-Hit BLAST and Large MSAs}
+Assigning protein function or evolutionary homology across thousands of sequences traditionally relies either on top-scoring BLAST matches or on multiple sequence alignments (MSAs) followed by phylogenetic tree reconstruction. As demonstrated by Frickey \& Lupas (2004), both strategies break down at scale:
+\begin{itemize}
+    \item \textbf{Top BLAST hits are often misleading:} Local alignment scores are sensitive to domain architecture, compositional bias, and sequence length; the closest statistical hit need not be the nearest phylogenetic neighbor (Koski \& Golding, 2001).
+    \item \textbf{MSAs degrade with divergence and size:} In huge superfamilies such as P-loop / AAA+ ATPases ($5{,}000+$ sequences), building an accurate global MSA becomes computationally prohibitive, alignment errors accumulate rapidly, and very few columns remain phylogenetically informative.
+    \item \textbf{All-vs-all pairwise graphs improve with scale:} CLANS treats every sequence as a vertex in 2D or 3D space and converts all-against-all BLAST/PSIBLAST High Scoring Segment Pairs (HSPs) into elastic attractive edges. Spurious or weak false positives are outvoted by coherent clusters of shared homologous matches: unlike trees, resolution often improves as more sequences are added. Interactively tightening the P-value threshold disaggregates superclusters to reveal nested subfamilies.
+\end{itemize}
+
+\subsection{End-to-End Execution Pipeline}
+CLANS supports four primary entry workflows: (1) raw FASTA sequences via external BLAST/PSIBLAST, (2) pre-computed \code{.clans} project files, (3) incremental expansion (\flag{-olddata} + \flag{-newseqs}), and (4) non-sequence attraction matrices or tabular similarity files (social networks, metabolic profiles, co-expression distances).
+
+\begin{center}
+\begin{tikzpicture}[
+    node distance=5.5mm and 6mm,
+    box/.style={
+        draw=Navy, line width=0.7pt, rounded corners=2pt, fill=TintSlate,
+        text width=2.75cm, align=center, inner sep=4.5pt, font=\scriptsize\color{Ink}
+    },
+    accent/.style={box, draw=Teal, fill=TintTeal},
+    arr/.style={-{Stealth[length=2.1mm]}, draw=Navy, line width=0.8pt},
+    dasharr/.style={-{Stealth[length=2.1mm]}, draw=Muted, dashed, line width=0.7pt}
+]
+    \node[box] (in) {\textbf{\color{Navy}Input Data}\\{\tiny FASTA / \code{.clans}\\Matrix / Tabular}};
+    \node[box, right=of in] (blast) {\textbf{\color{Navy}BLAST+ Search}\\{\tiny \code{blastp -mt\_mode 1}\\or \code{-blastpgp} + cache}};
+    \node[box, right=of blast] (hsp) {\textbf{\color{Navy}HSP $\rightarrow$ Weights}\\{\tiny $-\ln P$, Simple/Complex\\CSR Edge Graph}};
+    \node[accent, right=of hsp] (fr) {\textbf{\color{Teal}Fruchterman--Reingold}\\{\tiny CPU SoA \code{PersistentPool}\\or CUDA JNI (\code{-gpu T})}};
+    \node[box, right=of fr, text width=2.9cm] (out) {\textbf{\color{Navy}GUI, Analysis \& Export}\\{\tiny Translucent + Quantile Edges\\PNG (ARGB) / Vector PDF}};
+
+    \draw[arr] (in) -- (blast);
+    \draw[arr] (blast) -- (hsp);
+    \draw[arr] (hsp) -- (fr);
+    \draw[arr] (fr) -- (out);
+    \draw[dasharr] (in.south) -- ++(0,-4.5mm) -| node[pos=0.25, below, font=\tiny\color{Muted}] {skip BLAST (\code{-load})} (hsp.south);
+\end{tikzpicture}
+\end{center}
+
+\subsection{Key Architectural Upgrades in This Edition}
+Compared to original \code{clans\_orig.jar} (2004/2015), this Java~21 release introduces deep numerical, memory, rendering, and UX upgrades while preserving backward compatibility with existing \code{.clans} files:
+\begin{enumerate}
+    \item \textbf{SoA + CSR Layout Engine \& RAM Reductions (\code{FruchtermanReingoldEngine}):} Replaces AoS pointer-chased \code{float[][]} node arrays and object-heavy edge maps with cache-contiguous primitive Structure-of-Arrays (\code{posX/Y/Z}, \code{moveX/Y/Z}, \code{lastMoveX/Y/Z}) and Compressed Sparse Row adjacency executed by a lock-free \code{PersistentPool} barrier, delivering up to \textbf{23.4$\times$} CPU speedup over \code{clans\_orig.jar}. Packed primitive \code{int[2*E]} draw-order buckets and golden-ratio integer hashing eliminate per-edge heap allocations and string-concatenation GC pressure.
+    \item \textbf{Optional CUDA GPU Backend (\flag{-gpu T}):} Native JNI library (\code{clans\_fr.cu}) running entire iteration batches inside GPU VRAM using shared-memory tiled $O(N^2)$ repulsion (tile~256) and lock-free CSR attraction (\textbf{8.5$\times$--27.6$\times$} on NVIDIA A100 over 64-core CPU baselines, with automatic CPU fallback).
+    \item \textbf{Corrected Momentum Physics \& Practical Defaults (\flag{-fixmomentum T}):} Fixes the legacy \code{shiftMovementsToLastMovements} copy bug where prior velocity was zeroed every iteration. Default \code{maxmove} is modernized to \code{0.01} for smooth convergence, and GUI view refresh defaults to \code{skiprounds = 100}.
+    \item \textbf{Adaptive Edge Visualization \& Fast Alpha Rasterizer:} Adds \ui{Draw $\rightarrow$ Edge color scaling} with empirical quantile equalization (\textbf{Adaptive / Superfamily}) designed for skewed PSI-CD-HIT superfamilies, calibrated translucent presets (\code{65\% Balanced}), rotation Auto-LOD (\code{50k/250k} thresholds), and a direct pixel-buffer alpha line rasterizer (\textbf{22.4$\times$} faster than Java2D \code{AlphaComposite}).
+    \item \textbf{Publication Image Studio (\ui{File $\rightarrow$ Generate image...}):} Exports transparent-background antialiased PNGs (\code{TYPE\_INT\_ARGB}) and compressed Vector PDF~1.4 figures with gray/customizable point outlines, layered visible groups, connection blackness control, and external gradient footer legends that expand canvas height cleanly outside the plot bounds.
+    \item \textbf{BLAST+ Default (\code{blastp -mt\_mode 1}) \& Material-UI X11 Stability:} Defaults to modern multi-threaded NCBI BLAST+, project-isolated \code{tmpblasthsp\_<basename>.txt} caching, Material-UI Swing theming with semantic Start/Stop/Resume states, and X11 remote rendering safeguards.
+\end{enumerate}

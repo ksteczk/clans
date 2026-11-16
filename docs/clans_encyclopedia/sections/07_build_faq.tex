@@ -1,0 +1,83 @@
+\section{Compilation, Native CUDA Builds \& Troubleshooting}
+
+\subsection{Build Requirements}
+\begin{itemize}
+    \item \textbf{Required (All Platforms):} JDK~21 or newer (\code{java -version}, \code{javac -version}) and Apache Maven~3.8+ (\code{mvn -version}).
+    \item \textbf{Runtime Sequence Search Tools:} NCBI BLAST+ (\code{blastp} + \code{makeblastdb} in \code{PATH}) for default searches, or legacy BLAST (\code{blastpgp} + \code{formatdb}) when passing \flag{-blastpgp}.
+    \item \textbf{Optional CUDA JNI Compilation:} NVIDIA CUDA Toolkit (\code{nvcc}); on Windows, additionally Visual Studio Build Tools (\code{cl.exe} via \textit{x64 Native Tools Command Prompt for VS}).
+\end{itemize}
+
+\subsection{Linux Build \& \code{libclans\_cuda.so} Recompilation}
+\begin{CodeBlock}{Linux Maven \& \code{nvcc} Build Commands}
+# 1. Full build (runs all 43 JUnit 5 tests, bundles Material UI & auto-compiles CUDA JNI if /usr/bin/nvcc exists):
+mvn clean package
+
+# Force CUDA profile or force Java-only build:
+mvn clean package -Pcuda
+mvn clean package -P-cuda
+
+# 2. Manual nvcc compilation (custom CUDA path, sm_90, or standalone recompilation):
+mkdir -p src/main/resources/native/linux-x86_64
+nvcc -O3 -cudart static \
+  -gencode=arch=compute_70,code=sm_70 -gencode=arch=compute_80,code=sm_80 \
+  -gencode=arch=compute_86,code=sm_86 -gencode=arch=compute_89,code=sm_89 \
+  --shared -Xcompiler -fPIC \
+  -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+  src/main/cuda/clans_fr.cu \
+  -o src/main/resources/native/linux-x86_64/libclans_cuda.so
+
+# Bundle the manually built .so into target/clans.jar without overwriting it via Maven cuda profile:
+mvn package -P-cuda
+# OR drop libclans_cuda.so beside an existing clans.jar without rebuilding Java:
+java -Djava.library.path=. -Xmx16g -jar clans.jar -load project.clans -gpu T
+\end{CodeBlock}
+
+\textit{Tip for JRE-only GPU cluster nodes:} If the GPU server lacks \code{\$JAVA\_HOME/include/jni.h}, copy \code{include/} (\code{jni.h} and \code{linux/jni\_md.h}) from a JDK~21 installation and pass its path with \code{-I}.
+
+\subsection{Windows Build \& \code{clans\_cuda.dll} Compilation}
+\begin{CodeBlock}{Windows Maven, XeLaTeX Docs \& \code{nvcc} Build}
+# 1. Standard Java build & test (PowerShell / CMD; automatically bundles prebuilt Windows DLL if present):
+mvn clean package
+
+# 2. Compile clans_cuda.dll inside "x64 Native Tools Command Prompt for VS":
+mkdir src\main\resources\native\windows-x86_64
+nvcc -O3 -cudart static ^
+  -gencode=arch=compute_70,code=sm_70 -gencode=arch=compute_80,code=sm_80 ^
+  -gencode=arch=compute_86,code=sm_86 -gencode=arch=compute_89,code=sm_89 ^
+  --shared ^
+  -I"%JAVA_HOME%\include" -I"%JAVA_HOME%\include\win32" ^
+  src\main\cuda\clans_fr.cu ^
+  -o src\main\resources\native\windows-x86_64\clans_cuda.dll
+# Optional: add -allow-unsupported-compiler if VS 2022 is newer than CUDA Toolkit cutoff.
+mvn package
+java -Djava.library.path=. -Xmx16g -jar clans.jar -load project.clans -gpu T
+\end{CodeBlock}
+
+\subsection{Fast Java-Only Recompilation \& Rebuilding This Documentation}
+\begin{CodeBlock}{Fast Java Rebuild \& XeLaTeX Documentation Build}
+# Recompile Java sources without touching native CUDA or running tests:
+mvn compile jar:jar shade:shade
+mvn package -DskipTests -P-cuda
+
+# Rebuild CLANS_Encyclopedia.pdf from LaTeX sources (three passes for TOC/LastPage):
+cd docs\clans_encyclopedia
+powershell -ExecutionPolicy Bypass -File build.ps1
+\end{CodeBlock}
+
+\subsection{Troubleshooting \& FAQ}
+\begin{itemize}
+    \item \textbf{Pressing Return in Options fields does nothing over remote X11:} Click the \ui{maxmove} label button inside \ui{Windows $\rightarrow$ Show options window} (or press Enter inside the new 4th toolbar row directly on the main window) to commit parameters immediately.
+    \item \textbf{Weak connections look too faint on heavily clustered PSI-CD-HIT superfamilies:} Ensure \ui{Draw $\rightarrow$ Edge color scaling} is set to \ui{Adaptive / Superfamily (Quantile)} and check \ui{Draw $\rightarrow$ Connection opacity} (\ui{65\% Balanced} or \ui{85\% Strong}).
+    \item \textbf{GUI crashes on large datasets over SSH X-forwarding / VcXsrv:} Modern CLANS auto-disables XRender/server pixmaps on remote \code{DISPLAY} sessions, paces EDT repaints, and activates rotation Auto-LOD (\code{50k/250k} thresholds). For $> 50{,}000$ sequences, uncheck \ui{show connections} during live layout or run headless with \flag{-rounds} / \flag{-gpu T}.
+    \item \textbf{\code{OutOfMemoryError} when loading large \code{.clans} files:} Increase JVM heap with \flag{-Xmx16g} (or higher) and tighten \flag{-eval} during initial BLAST parsing.
+    \item \textbf{\flag{-gpu T} prints a fallback warning:} Either no NVIDIA driver/device is visible (\code{nvidia-smi}), or \code{libclans\_cuda.so} / \code{clans\_cuda.dll} is missing. Computations proceed cleanly on CPU (\flag{-cpu}).
+\end{itemize}
+
+\subsection*{Key References}
+\begin{enumerate}[label={[\arabic*]}]
+    \item Frickey T., Lupas A. (2004). CLANS: a Java application for visualizing protein families based on pairwise similarity. \textit{Bioinformatics}, 20(18), 3702--3704. \code{doi:10.1093/bioinformatics/bth444}.
+    \item Fruchterman T.M.J., Reingold E.M. (1991). Graph drawing by force-directed placement. \textit{Software: Practice and Experience}, 21(11), 1129--1164.
+    \item Altschul S.F. et al. (1997). Gapped BLAST and PSI-BLAST: a new generation of protein database search programs. \textit{Nucleic Acids Research}, 25(17), 3389--3404.
+    \item Enright A.J., Ouzounis C.A. (2001). BioLayout---an automatic graph layout algorithm for similarity visualization. \textit{Bioinformatics}, 17(9), 853--854.
+    \item Koski L.B., Golding G.B. (2001). The closest BLAST hit is often not the nearest neighbor. \textit{Journal of Molecular Evolution}, 52, 540--542.
+\end{enumerate}

@@ -1,0 +1,53 @@
+\section{File Formats Reference}
+
+\subsection{The Primary \code{.clans} Savefile Format}
+A \code{.clans} file is plain UTF-8/ASCII text structured with header metadata and XML-like delimiter blocks (required blocks are \code{sequences=N}, \code{<seq>}, \code{<pos>}, and \code{<hsp>} or \code{<att>}):
+
+\begin{CodeBlock}{Complete \code{.clans} File Structure (Modern Default \code{maxmove=0.01})}
+sequences=78
+<param>
+maxmove=0.01
+pval=1.0E-4
+attfactor=10.0
+repfactor=0.5
+attvalpow=1
+repvalpow=1
+cooling=1.0
+dampening=0.2
+minattract=1.0
+cluster2d=false
+rounds_done=250
+</param>
+<rotmtx>
+1.0;0.0;0.0;
+0.0;1.0;0.0;
+0.0;0.0;1.0;
+</rotmtx>
+<seq>
+>sequence0
+MSGRGKQGGKARAKAKTRSSRAGLQFPVGR...
+</seq>
+<pos>
+0 3.015268 -1.3726062 -0.82156813
+1 -0.79675895 1.9573041 1.6266986
+</pos>
+<hsp>
+0 2:4.2097052E-92
+0 4:4.2097052E-55 0.022451761 0.049113227
+</hsp>
+<seqgroups>
+name=Kinase_Core
+type=0
+size=6
+hide=0
+color=25;118;210;255
+numbers=0;1;4;12;
+</seqgroups>
+\end{CodeBlock}
+
+\subsection{BLAST Checkpoint Cache (\code{tmpblasthsp\_<basename>.txt}) \& Matrix Exports}
+\begin{itemize}
+    \item \code{tmpblasthsp\_<basename>.txt}: Human-readable checkpoint generated per block (\flag{-blastblocks}). Stores \code{hsp: q;h;idx}, \code{qname}, \code{qseq}, \code{hname}, \code{hseq}, \code{qstart/qend}, \code{hstart/hend}, \code{pvalue}, and completion markers \code{\# done for:<queryName>} used by \flag{-readblast T} for crash recovery.
+    \item \textbf{Attraction Matrix (\code{<seqs>} / \code{<mtx>}):} Used by \ui{Load data in matrix format} and \ui{Save blast matrix p-values}; starts with \code{sequences=N}, lists sequence names inside \code{<seqs>...</seqs>}, followed by the space-separated $N \times N$ attraction matrix inside \code{<mtx>...</mtx>}.
+    \item \textbf{2D Graph Export (\ui{Save 2d graph data}):} Tab-separated \code{ID\textbackslash tNAME\textbackslash tX\textbackslash tY} with normalized coordinates suitable for downstream statistical scripts.
+\end{itemize}

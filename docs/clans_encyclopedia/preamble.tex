@@ -1,0 +1,205 @@
+% !TEX program = xelatex
+\usepackage[a4paper, top=20mm, bottom=20mm, left=18mm, right=18mm, headheight=19pt, headsep=7mm, footskip=9mm]{geometry}
+\usepackage{fontspec}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, backgrounds}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable,listings}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{needspace}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{titlesec}
+\usepackage{hyperref}
+
+% --- Fonts: Arial (sans-serif default, never Calibri) + Consolas (monospace) ---
+\setsansfont{Arial}[
+    Scale = 0.94,
+    BoldFont = Arial Bold,
+    ItalicFont = Arial Italic,
+    BoldItalicFont = Arial Bold Italic
+]
+\setmonofont{Consolas}[Scale=0.84]
+\renewcommand{\familydefault}{\sfdefault}
+
+% --- Restricted Corporate Color Palette on Pure White (#FFFFFF) ---
+\definecolor{Navy}{HTML}{152C4E}
+\definecolor{Teal}{HTML}{0E7C7B}
+\definecolor{Amber}{HTML}{B45309}
+\definecolor{Ink}{HTML}{1E293B}
+\definecolor{Muted}{HTML}{52606D}
+\definecolor{RuleGray}{HTML}{CBD5E1}
+\definecolor{TintSlate}{HTML}{F8FAFC}
+\definecolor{TintTeal}{HTML}{F3FAF9}
+\definecolor{TintAmber}{HTML}{FFFBF5}
+\definecolor{RowAlt}{HTML}{F9FBFD}
+
+\pagecolor{white}
+\color{Ink}
+
+% --- Typography & Spacing ---
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4.5pt}
+\linespread{1.22}
+\renewcommand{\arraystretch}{1.24}
+
+% --- Hyperref Setup ---
+\hypersetup{
+    colorlinks=true,
+    linkcolor=Navy,
+    urlcolor=Teal,
+    citecolor=Teal,
+    pdftitle={CLANS Encyclopedia — Reference Manual, Algorithmic Compendium & Performance Guide},
+    pdfauthor={CLANS Modernized Edition}
+}
+
+% --- Section Styling with Orphan Protection ---
+\titleformat{\section}
+  {\needspace{6\baselineskip}\Large\bfseries\color{Navy}}
+  {\textcolor{Teal}{\thesection}}{0.7em}{}
+  [\vspace{2pt}\textcolor{Teal}{\rule{\textwidth}{0.9pt}}]
+\titlespacing*{\section}{0pt}{14pt}{7pt}
+
+\titleformat{\subsection}
+  {\needspace{5\baselineskip}\large\bfseries\color{Teal}}
+  {\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+
+\titleformat{\subsubsection}
+  {\needspace{4\baselineskip}\normalsize\bfseries\color{Navy}}
+  {\thesubsubsection}{0.5em}{}
+\titlespacing*{\subsubsection}{0pt}{7pt}{3pt}
+
+% --- Running Headers & Footers (Pure White) ---
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{RuleGray}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\footrule}{\hbox to\headwidth{\color{RuleGray}\leaders\hrule height \footrulewidth\hfill}}
+\fancyhead[L]{\footnotesize\bfseries\color{Navy}CLANS ENCYCLOPEDIA}
+\fancyhead[R]{\footnotesize\color{Muted}\nouppercase{\leftmark}}
+\fancyfoot[L]{\footnotesize\color{Muted}Based on Frickey \& Lupas (2004) and modernized CLANS Java 21 / CUDA architecture}
+\fancyfoot[R]{\footnotesize\color{Muted}Page \thepage\ of \pageref{LastPage}}
+
+% --- Inline Code Styling ---
+\newcommand{\code}[1]{\texttt{\color{Navy}#1}}
+\newcommand{\flag}[1]{\texttt{\bfseries\color{Teal}#1}}
+\newcommand{\ui}[1]{\textbf{\color{Navy}#1}}
+
+% --- Compact Lists ---
+\setlist[itemize]{leftmargin=1.4em, topsep=2pt, itemsep=2.5pt, parsep=0pt}
+\setlist[enumerate]{leftmargin=1.5em, topsep=2pt, itemsep=2.5pt, parsep=0pt}
+
+% --- Unbreakable Corporate Callout Boxes (NEVER split across pages!) ---
+\newtcolorbox{ScopeBox}[1]{
+    enhanced,
+    breakable=false,
+    colback=TintSlate,
+    colframe=RuleGray,
+    borderline west={3pt}{0pt}{Teal},
+    arc=2pt,
+    boxrule=0.6pt,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+    title={\bfseries\color{Teal}#1},
+    colbacktitle=TintSlate,
+    attach title to upper={\par\vspace{3pt}},
+    fontupper=\small\color{Ink}
+}
+
+\newtcolorbox{VisualGuideBox}[1]{
+    enhanced,
+    breakable=false,
+    colback=white,
+    colframe=Teal,
+    colbacktitle=TintTeal,
+    coltitle=Navy,
+    boxrule=0.8pt,
+    arc=2pt,
+    left=9pt, right=9pt, top=7pt, bottom=7pt,
+    toptitle=5pt, bottomtitle=5pt,
+    title={\small\bfseries #1},
+    fontupper=\footnotesize\color{Ink},
+    before skip=7pt,
+    after skip=8pt
+}
+
+\newtcolorbox{TipBox}[1]{
+    enhanced,
+    breakable=false,
+    colback=TintAmber,
+    colframe=RuleGray,
+    borderline west={3pt}{0pt}{Amber},
+    arc=2pt,
+    boxrule=0.6pt,
+    left=9pt, right=9pt, top=6pt, bottom=6pt,
+    title={\small\bfseries\color{Amber}#1},
+    colbacktitle=TintAmber,
+    attach title to upper={\par\vspace{2pt}},
+    fontupper=\footnotesize\color{Ink},
+    before skip=6pt,
+    after skip=7pt
+}
+
+\newtcolorbox{NavyNoteBox}[1]{
+    enhanced,
+    breakable=false,
+    colback=TintSlate,
+    colframe=RuleGray,
+    borderline west={3pt}{0pt}{Navy},
+    arc=2pt,
+    boxrule=0.6pt,
+    left=9pt, right=9pt, top=6pt, bottom=6pt,
+    title={\small\bfseries\color{Navy}#1},
+    colbacktitle=TintSlate,
+    attach title to upper={\par\vspace{2pt}},
+    fontupper=\footnotesize\color{Ink},
+    before skip=6pt,
+    after skip=7pt
+}
+
+\newtcblisting{CodeBlock}[1]{
+    enhanced,
+    breakable=false,
+    listing only,
+    colback=TintSlate,
+    colframe=RuleGray,
+    borderline west={2.5pt}{0pt}{Navy},
+    arc=2pt,
+    boxrule=0.5pt,
+    left=8pt, right=8pt, top=4pt, bottom=4pt,
+    colbacktitle=TintSlate,
+    title={\footnotesize\bfseries\color{Navy}#1},
+    attach title to upper={\par\vspace{2pt}},
+    listing options={
+        basicstyle=\ttfamily\scriptsize\color{Ink},
+        breaklines=true,
+        breakatwhitespace=true,
+        columns=fullflexible,
+        keepspaces=true,
+        aboveskip=0pt,
+        belowskip=0pt
+    },
+    before skip=5pt,
+    after skip=7pt
+}
+
+% --- Unbreakable Table Wrapper (Guarantees tables are NEVER sliced across pages) ---
+\newtcolorbox{KeepTableTogether}{
+    blanker,
+    breakable=false,
+    before skip=5pt,
+    after skip=7pt
+}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\thead}[1]{\textbf{\color{Navy}#1}}

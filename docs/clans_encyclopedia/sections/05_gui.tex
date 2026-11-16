@@ -1,0 +1,264 @@
+\section{Complete Graphical User Interface (GUI) Reference}
+
+The main CLANS window places the interactive 2D/3D \code{DrawArea} canvas in the center, a 5-menu bar at the top (\ui{File}, \ui{Misc}, \ui{Draw}, \ui{Windows}, \ui{Help}), and a modernized \textbf{4$\times$5 control bar} at the bottom styled with \code{material-ui-swing} (\code{MaterialLiteTheme}).
+
+\subsection{Mouse Navigation, Keyboard Modifiers \& Scroll Gestures}
+All 3D rotation, translation, selection, and dragging operations depend on cursor location and whether \ui{Select / Move} is in \code{select/MOVE} (default) or \code{SELECT/move} mode:
+
+\begin{KeepTableTogether}
+\footnotesize
+\begin{tabularx}{\textwidth}{L{4.8cm} Y}
+\toprule
+\thead{Gesture / Modifier} & \thead{Effect in Graph Canvas (\code{DrawArea})} \\
+\midrule
+Drag inside canvas (\code{MOVE} mode) & Rotates the 3D coordinate system around screen $X$ (horizontal) and $Y$ (vertical) axes. \\
+Drag on outer gray margin (\code{MOVE}) & Rotates around the $Z$ axis perpendicular to the screen (roll rotation). \\
+\code{Shift} + Drag (\code{MOVE} mode) & Translates (pans) the viewport horizontally and vertically without altering sequence coordinates. \\
+\code{Alt} / \code{Ctrl} / \code{Meta} + Drag (\code{MOVE}) & Moves the currently selected sequences in 2D across the viewing plane (modifies real coordinates). \\
+\code{Ctrl} + Mouse Wheel & Coarse zoom in/out ($\pm 0.1$ zoom factor per wheel notch, minimum $0.1$). \\
+\code{Ctrl + Shift} + Mouse Wheel & Fine-grained zoom in/out ($\pm 0.01$ zoom factor per notch) for publication framing. \\
+Drag inside canvas (\code{SELECT} mode) & Draws a selection rectangle and marks enclosed sequences in red (live names pop up if \ui{Draw $\rightarrow$ Show names while selecting} is enabled). \\
+\bottomrule
+\end{tabularx}
+\end{KeepTableTogether}
+
+\subsection{Bottom 4$\times$5 Toolbar Controls \& Semantic Run Button}
+In addition to the classic 3 rows of navigation and threshold controls, the bottom grid now promotes the 6 core Fruchterman--Reingold physics parameters (\code{maxmove} in Row~2 plus all 5 force parameters in Row~4) directly onto the main window. Parameter edits in any toolbar text field commit immediately on \code{Enter/Return} or focus loss.
+
+\begin{KeepTableTogether}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{3.5cm} L{2.1cm} Y}
+\toprule
+\thead{Control} & \thead{Grid / Shortcut} & \thead{Function \& Operational Consequence} \\
+\midrule
+\ui{Initialize} & Row 1, Col 1 & Resets round count to \code{0}, cooling to \code{1.0}, rotation matrix to identity, randomizes sequence coordinates, and recomputes attractions from raw HSPs. \\
+\ui{Start run / Stop / Resume} & Row 1, Col 2 (\code{Alt+S}) & Toggles layout computation with semantic states: \textcolor{Navy}{\textbf{Blue (Start run)}} before round~1 or after Initialize; \textcolor{Amber}{\textbf{Red (Stop / STOP (k/N))}} while running; \textcolor{Teal}{\textbf{Green (Resume / DONE)}} when paused/finished; slate grey when empty. \\
+\ui{Round Counter} & Row 1, Col 3 & Read-only counter showing completed iterations (\code{Round: k}), safely coalesced on the EDT. \\
+\ui{Show selected} & Row 1, Col 4 (\code{Alt+O}) & Opens the \ui{Selected Sequences} list browser (shows all sequences if none are selected). \\
+\ui{select/MOVE | SELECT/move} & Row 1, Col 5 (\code{Alt+V}) & Toggles mouse drag behavior between 3D camera rotation/pan and rectangular selection. \\
+\midrule
+\ui{Use p-values better than:} & Row 2, Col 1 (\code{Alt+B}) & Applies the numeric E/P-value (or score) cutoff typed in Col~2, rebuilding active edges and repainting. \\
+\ui{Threshold Text Field} & Row 2, Col 2 & Accepts integer, decimal, or scientific notation (e.g., \code{1e-20}); press Enter or click Col~1 to commit. \\
+\ui{Worst Blast E-value Field} & Row 2, Col 3 & Read-only readout displaying the highest (least significant) E/P-value in the loaded HSP dataset. \\
+\ui{Select All / Clear Selection} & Row 2, Col 4 (\code{Alt+A}) & Selects all sequences when empty, or clears the active selection when $\ge 1$ sequence is selected. \\
+\ui{maxmove:} & Row 2, Col 5 & Live Fruchterman--Reingold step-size clamp \& repulsion scaler (default \code{0.01}, modernized from \code{0.1}). \\
+\midrule
+\ui{show names} & Row 3, Col 1 (\code{Alt+N}) & Draws sequence FASTA headers next to nodes (warning: slows rendering above $5{,}000$ sequences). \\
+\ui{show numbers} & Row 3, Col 2 (\code{Alt+U}) & Draws numeric 0-based sequence indices next to every vertex. \\
+\ui{show connections} & Row 3, Col 3 (\code{Alt+T}) & Renders edge lines passing the cutoff, shaded/alpha-blended by active color scaling scheme. \\
+\ui{Zoom on selected / Show all} & Row 3, Col 4 (\code{Alt+Z}) & Frames the camera tightly onto $\ge 2$ selected sequences without altering physics; toggles back to \ui{Show all}. \\
+\ui{Reset Zoom} & Row 3, Col 5 & Resets zoom factor to \code{1.0} and centers the visible graph. \\
+\midrule
+\ui{Attract val:} & Row 4, Col 1 & Linear attraction spring multiplier (\code{attfactor}, default \code{10.0}). \\
+\ui{Attract exp:} & Row 4, Col 2 & Integer attraction distance exponent (\code{attvalpow} = $p_{\text{att}}$, default \code{1}). \\
+\ui{Repulse val:} & Row 4, Col 3 & Linear all-pairs repulsion multiplier (\code{repfactor}, default \code{5.0} in GUI / \code{0.5} in CLI). \\
+\ui{Repulse exp:} & Row 4, Col 4 & Integer repulsion distance exponent (\code{repvalpow} = $p_{\text{rep}}$, default \code{1}). \\
+\ui{Min attract:} & Row 4, Col 5 & Harmonic restoring pull toward origin $(0,0,0)$ (\code{minattract}, default \code{1.0}). \\
+\bottomrule
+\end{tabularx}
+\end{KeepTableTogether}
+
+\subsection{Menu Bar Encyclopedia}
+
+\subsubsection{File Menu — Project I/O, Matrices \& Publication Image Studio (\ui{Generate image...})}
+\begin{itemize}
+    \item \ui{Load Run} / \ui{Save Run} / \ui{Save Run As}: Loads or writes complete \code{.clans} projects (sequences, coordinates, HSPs, parameters, rotation matrix, and \code{<seqgroups>}).
+    \item \ui{Save attraction values to file} / \ui{Save blast matrix p-values} / \ui{Save 2d graph data}: Exports pairwise \code{(idx1 idx2 att)} lists, symmetric \code{<seqs>/<mtx>} matrices, or tab-separated 2D screen coordinates (\code{ID\textbackslash tNAME\textbackslash tX\textbackslash tY}).
+    \item \ui{Add Sequences}: Intentionally disabled in GUI (tooltip directs to multi-threaded CLI \flag{-olddata} + \flag{-newseqs}).
+    \item \ui{Print view}: Invokes OS/Java native print/PDF page dialog scaled to the viewport.
+    \item \ui{Generate image...}: Opens the dedicated \textbf{Generate Image Studio} (\code{DialogGenerateImage.java}) for high-resolution transparent PNG and Vector PDF~1.4 figure export (detailed in full below).
+    \item \ui{Load data in matrix format} / \ui{Load tabular data} / \ui{Append sequence groups from file}: Imports arbitrary interaction matrices, tab-delimited edge scores, or \code{<seqgroups>} annotations from another \code{.clans} project.
+\end{itemize}
+
+\begin{VisualGuideBox}{Publication Image Studio: \ui{File $\rightarrow$ Generate image...} (\code{DialogGenerateImage} \& \code{ClusterImageRenderer})}
+Unlike raw screen capture, \code{Generate image...} renders publication-ready vector/raster figures decoupled from live X11 display constraints while preserving exact camera proportions, group stacking (\ui{Edit Groups} top-to-bottom priority), and active edge color/opacity scaling:
+
+\vspace{4pt}
+\begin{tabularx}{\textwidth}{L{3.9cm} Y}
+\toprule
+\thead{Parameter / Control} & \thead{Rendering Behavior \& Export Rules} \\
+\midrule
+\ui{Format} (\code{PNG} | \code{PDF}) & \textbf{PNG:} Exports a 32-bit \code{TYPE\_INT\_ARGB} image with a \textbf{transparent background} (\code{alpha=0}), subpixel Wu line antialiasing, Porter--Duff \code{SRC\_OVER} alpha edge blending, and antialiased Java2D vector symbols.\par\vspace{2.5pt}
+ \textbf{PDF:} Exports pure Vector PDF~1.4 (\code{VectorPdfExporter}) with Flate compression, per-bucket \code{/ExtGState} alpha states, batched edge paths, crisp cubic-Bezier vector symbols, and embedded \code{/Helvetica} legend text. \\
+\ui{Width / Height / Lock proportions} & Locks aspect ratio to the active \code{DrawArea} viewport (including half-width Stereo detection). Preset buttons (\ui{View}, \ui{1920}, \ui{2560}, \ui{4K}) auto-compute proportional height. \\
+\ui{Symbol size} (\code{1.0--40.0}, \ui{Auto}) & Sets base marker diameter (scaled smoothly to export resolution). \ui{Auto} picks $220 / \sqrt{\max(16, N)}$ clamped to $[4.0, 12.0]$~px. \\
+\ui{Outline width} (\code{0.0--6.0}, \ui{Auto}) & Controls point/polygon outline thickness (scaled proportionally with symbol resolution); setting \code{0.0} omits symbol borders cleanly in both PNG and Vector PDF. \\
+\ui{Outline color} (default \code{\#5F5F5F}) & Interactive color swatch button (\code{JColorChooser}) defaulting to medium neutral gray \code{\#5F5F5F} instead of harsh black, giving clean visual separation around white ungrouped dots and colored groups. \\
+\ui{Connection blackness} (\code{10\%--200\%}) & Scales both luminance darkening and alpha opacity boost across all connection buckets simultaneously, letting you fine-tune edge prominence against dense clusters. \\
+\ui{Draw connections / Draw visible groups} & Independently toggles edge web and layered group markers (hidden groups skipped; index~0 group paints topmost; ungrouped points paint white with configured outline). \\
+\ui{Draw connection legend} & Places a centered gradient scale bar + scaling scheme title + true E/P-value or score boundary ticks in an \textbf{external footer band} (\code{computeLegendBandHeight}) \emph{below} the plot frame: total output height expands cleanly ($H_{\text{total}} = H_{\text{plot}} + H_{\text{legend}}$) so the legend \textbf{never covers any data points or edges}. Live output size readout tracks final pixel/point dimensions. \\
+\ui{Live Preview (Fast, No AA)} & Uses non-antialiased integer Bresenham rasterization capped at $180{,}000$ sampled edges with automatic density blackness compensation for instant ($< 20\,\text{ms}$) interactive feedback as controls change. \\
+\bottomrule
+\end{tabularx}
+\end{VisualGuideBox}
+
+\subsubsection{Misc Menu — Subsetting, Dimensionality, Physics Toggles \& Speedups}
+\begin{itemize}
+    \item \ui{Extract selected sequences} / \ui{Remove selected sequences}: Writes FASTA sequences of selected dots or deletes selected nodes/edges from the session.
+    \item \ui{Hide singletons} / \ui{Use selected subset / Use parent group (N)}: Pushes connected subgraphs or active selections onto an undo stack (depth shown as \code{(N)}); \ui{Use parent group} pops back up while propagating updated coordinates.
+    \item \ui{Set rotation values}: Opens a $3\times 3$ rotation matrix editor to synchronize exact 3D camera orientations across figures.
+    \item \ui{Complex attraction (default: ON)} / \ui{Rescale attraction values}: Controls multi-HSP probability multiplication vs best-HSP mode, and optional $a_{\min} \mapsto 0$ normalization shifting.
+    \item \ui{Optimize only selected sequences} / \ui{Cluster in 2D}: Freezes unselected anchor nodes while moving new additions, or projects dynamics strictly onto the $XY$ plane ($z=0$) prior to 2D figure export.
+    \item \ui{setup autosaving} / \ui{activate message overlay (default: ON)}: Configures background snapshot timers and corner status overlays.
+    \item \ui{Only draw every Nth round (speedup)} (\textbf{default: \code{100} iterations}, modernized from \code{1}): Skips intermediate Swing repaints while the Fruchterman--Reingold engine runs at full speed between view updates, paired with remote X11 frame pacing.
+\end{itemize}
+
+\subsubsection{Draw Menu — Visual Encoding, Edge Color Scaling Schemes, Opacity \& Rotation LOD}
+\begin{itemize}
+    \item \ui{Change Font / Set dot size / Set selected circle size}: Controls label typeface and radius (min dot size \code{2}) of canvas nodes and selection highlights.
+    \item \ui{Change color (dot connections)}: Opens the manual bin cutoff and RGB gradient editor (automatically switches active scaling mode to \code{Custom cutoffs} on confirmation).
+    \item \ui{Change color (Foreground / Background / Selecteds / BLAST hit numbers / BLAST hit circles)}: Customizes canvas palette and highlight colors.
+    \item \ui{Color dots by sequence length} / \ui{Color by edge "frustration"}: Shades vertices continuously from yellow (shortest) to blue (longest), or paints edges red (stretched longer than expected from attraction) vs blue (compressed).
+    \item \ui{Connection opacity}: Configures alpha blending across the 10 edge buckets to prevent dense intra-cluster blobs from obscuring structure (\code{100\% Opaque}, \code{85\% Strong [130..250]}, \code{65\% Balanced [default, 80..240]}, \code{40\% Light [45..205]}, \code{20\% Dense Graphs [22..145]}). Combined with base grayscale \code{120..0}, \code{Balanced} yields $\sim 18\%$ single-line contrast in Bucket~0 up to $94\%$ ink in Bucket~9, keeping isolated weak bridges legible while dense regions blend cleanly.
+    \item \ui{Edge color scaling}: Submenu selecting how edge weights map onto the 10 visual color buckets without altering physics (\textbf{Adaptive / Superfamily (Quantile)} default, \textbf{Power contrast ($-\log_{10}$)}, \textbf{Linear ($-\log_{10}$)}, and \textbf{Custom cutoffs}).
+    \item \ui{Auto-optimize edges while rotating (default: ON)}: Level-of-detail safeguard for interactive 3D rotation: switches edges to opaque at $\ge 50{,}000$ visible edges during mouse drag, hides edges above $\ge 250{,}000$ edges while rotating, and restores full alpha rendering after a $2{,}000\,\text{ms}$ settle delay.
+    \item \ui{Show origin / Show info / Show names while selecting / Show hsp sequence numbers / Zoom / Center graph / Antialiasing / Stereo / Change stereo angle}.
+\end{itemize}
+
+\begin{VisualGuideBox}{Visual Guide: Edge Color Scaling Modes (\ui{Draw $\rightarrow$ Edge color scaling})}
+Superfamily datasets clustered with PSI-CD-HIT typically exhibit extreme E-value skew: $> 95\%$ of inter-family connections cluster near $10^{-5}\text{--}10^{-36}$, while a handful of close paralogs hit $4.9\times 10^{-324}$ (stretching the linear $-\log_{10} P$ axis across 320 orders of magnitude).
+
+\vspace{3pt}
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.51\textwidth, height=4.0cm,
+    xmin=5, xmax=120, ymin=0, ymax=10,
+    xlabel={\scriptsize $-\log_{10}(P)$ (extends to $4.9\times 10^{-324}$)},
+    ylabel={\scriptsize Color Bucket (0--9)},
+    title={\scriptsize\bfseries Skewed Superfamily ($95\%$ in $10^{-5}$--$10^{-25}$ + $10^{-324}$ tail)},
+    legend style={at={(0.98,0.38)}, anchor=east, font=\tiny, draw=RuleGray, fill=white},
+    xtick={5,20,40,60,80,100,120}, ytick={0,2,4,6,8,10},
+    tick label style={font=\tiny},
+    grid=major, major grid style={draw=RuleGray!45}
+]
+% Linear over [5 .. 323] -> 5..120 covers only 0..0.36 -> Bucket 0..3!
+\addplot[Navy, thick, densely dashed] coordinates {(5,0.0) (35,0.9) (60,1.7) (90,2.7) (120,3.6)};
+\addlegendentry{Linear ($-\log_{10}$)}
+% Power contrast t^0.65
+\addplot[Amber, thick, dotted] coordinates {(5,0.0) (10,1.4) (20,2.5) (35,3.5) (60,4.7) (90,5.8) (120,6.8)};
+\addlegendentry{Power contrast ($\gamma=0.65$)}
+% Superfamily Adaptive Quantile
+\addplot[Teal, very thick] coordinates {(5,0.2) (7,2.0) (10,4.1) (14,6.2) (20,8.0) (30,9.1) (60,9.5) (120,9.8)};
+\addlegendentry{Superfamily Quantile (default)}
+\end{axis}
+\end{tikzpicture}
+\hfill
+\begin{minipage}[b]{0.44\textwidth}
+\scriptsize
+\textbf{\color{Teal}1. Adaptive / Superfamily (Quantile):}\\
+Empirical quantile cutoffs from up to $131{,}072$ sorted positive edges allocate $\approx 10\%$ of connections per bucket regardless of $10^{-324}$ outliers, maximizing contrast in the dense $10^{-5}\text{--}10^{-25}$ core.\\[4pt]
+\textbf{\color{Amber}2. Power contrast ($-\log_{10}$):}\\
+Threshold-anchored score transformation $t' = t^{0.65}$ lifts mid-range homologs softly while preserving absolute log-P ordering.\\[4pt]
+\textbf{\color{Navy}3. Linear ($-\log_{10}$) \& 4. Custom cutoffs:}\\
+Linear maps raw $-\ln P$ directly to $[0,1]$; Custom cutoffs preserve fixed user-defined bin thresholds.\\[5pt]
+\textbf{Effective Grayscale on White (Balanced):}\\[2pt]
+\begin{tikzpicture}[x=4.3mm, y=3.6mm]
+\foreach \i/\col in {0/D5D5D5,1/C5C5C5,2/B3B3B3,3/9F9F9F,4/8A8A8A,5/737373,6/5B5B5B,7/424242,8/272727,9/0F0F0F}{
+    \definecolor{sw}{HTML}{\col}
+    \fill[sw] (\i,0) rectangle (\i+1,1);
+    \draw[Muted, line width=0.2pt] (\i,0) rectangle (\i+1,1);
+}
+\node[below right, font=\tiny\color{Muted}] at (0,0) {Bucket 0 ($\sim 18\%$)};
+\node[below left, font=\tiny\color{Muted}] at (10,0) {Bucket 9 ($94\%$)};
+\end{tikzpicture}
+\end{minipage}
+\end{center}
+\end{VisualGuideBox}
+
+\subsubsection{Windows Menu — Physics Tuning, Clusters, Groups, BLAST Inspection \& Annotations}
+The \ui{Windows} menu opens live analytical, physics, and annotation studios inside CLANS.
+
+\textbf{1. Live Physics Studio (\ui{Show options window} / \code{WindowOptions}).} All 10 Fruchterman--Reingold parameters can be tuned dynamically while running (with \code{maxmove}, \code{Attract/Repulse}, and \code{Min attract} also mirrored directly on the main toolbar):
+\begin{itemize}
+    \item \ui{cooling} (default \code{1}) \& \ui{Current cooling}: Multiplicative temperature schedule ($\text{currcool}_t = \text{currcool}_{t-1} \cdot \text{cooling}$). At \code{1}, nodes stay fluidized indefinitely; \code{0.99--0.995} performs simulated annealing until clusters freeze cleanly. Reset \ui{Current cooling} to \code{1} to re-heat after cutoff edits.
+    \item \ui{Dampening} (default \code{0.2}): Controls inertial velocity carry-over ($\Delta\mathbf{x}_i^{(t)} = \text{currcool}_t[(1-\delta)\mathbf{v}_i^{(t-1)}+\mathbf{v}_i^{(t)}]$). Low values (\code{0.1--0.2}) accelerate collapse smoothly; high values (\code{0.8--1.0}) stop oscillation.
+    \item \ui{min. attraction} (default \code{1}): Central harmonic spring toward $(0,0,0)$ keeping orphan islands inside the frame. Lower to \code{0.05--0.2} if superclusters pinch together around the origin; raise to \code{2--5} to pull drifting islands inward.
+    \item \ui{Cluster for rounds} (default \code{-1}): Pauses automatically after $K$ iterations (\code{-1} = unlimited).
+    \item \ui{maxmove} (\textbf{default \code{0.01}}, modernized from \code{0.1}): Caps step norm and scales repulsion ($\text{repfac} = \text{repfactor}\cdot\text{maxmove}$). Default \code{0.01} yields jitter-free settling; raise briefly to \code{0.05--0.1} only when unfolding random noise. \textit{X11 tip:} clicking the \ui{maxmove} button in Options commits all modified Options fields over SSH X-forwarding.
+    \item \ui{Attract value} (default \code{10}) \& \ui{Repulse value} (default \code{0.5} in \code{ClusterData} / \code{5} in window): Linear multipliers controlling cluster tightness vs separation.
+\end{itemize}
+
+\begin{VisualGuideBox}{Visual \& Physical Guide: How Attract Exponent ($p_{\text{att}}$) and Repulse Exponent ($p_{\text{rep}}$) Behave}
+Inside \code{FruchtermanReingoldEngine}, pairwise attraction and repulsion follow exact distance power laws with a crossover at unit distance $d_{ij} = 1$:
+\[
+    \|\mathbf{F}_{ij}^{\text{att}}\| = \text{attfactor} \cdot a_{ij} \cdot d_{ij}^{p_{\text{att}}}, \qquad
+    \|\mathbf{F}_{ij}^{\text{rep}}\| = \frac{\text{repfactor} \cdot \text{maxmove}}{d_{ij}^{p_{\text{rep}}}}, \qquad
+    d_{\text{eq}}(i,j) \propto \left(\frac{\text{repfactor}\cdot\text{maxmove}}{\text{attfactor}\cdot a_{ij}}\right)^{\!\frac{1}{p_{\text{att}}+p_{\text{rep}}}}.
+\]
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.45\textwidth, height=3.8cm,
+    xmin=0, xmax=3.0, ymin=0, ymax=9,
+    xlabel={\scriptsize Pairwise distance $d_{ij}$}, ylabel={\scriptsize Normalized attraction},
+    title={\scriptsize\bfseries A. Attraction Exponent ($p_{\text{att}}$): $F \propto d^{p_{\text{att}}}$},
+    legend style={at={(0.03,0.97)}, anchor=north west, font=\tiny, draw=RuleGray, fill=white},
+    xtick={0,0.5,1,1.5,2,2.5,3}, tick label style={font=\tiny},
+    grid=major, major grid style={draw=RuleGray!45},
+    domain=0:3, samples=60
+]
+\addplot[Muted, thick, densely dotted] {1}; \addlegendentry{$p_{\text{att}}=0$ (const)}
+\addplot[Navy, very thick] {x}; \addlegendentry{$p_{\text{att}}=1$ (def linear)}
+\addplot[Teal, very thick] {x*x}; \addlegendentry{$p_{\text{att}}=2$ (quadratic)}
+\addplot[Amber, thick] {min(x*x*x, 9)}; \addlegendentry{$p_{\text{att}}=3$ (cubic)}
+\draw[dashed, Muted] (axis cs:1,0) -- (axis cs:1,9);
+\end{axis}
+\end{tikzpicture}
+\hfill
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.45\textwidth, height=3.8cm,
+    xmin=0.18, xmax=3.0, ymin=0, ymax=13,
+    xlabel={\scriptsize Pairwise distance $d_{ij}$}, ylabel={\scriptsize Normalized repulsion},
+    title={\scriptsize\bfseries B. Repulsion Exponent ($p_{\text{rep}}$): $F \propto 1/d^{p_{\text{rep}}}$},
+    legend style={at={(0.97,0.97)}, anchor=north east, font=\tiny, draw=RuleGray, fill=white},
+    xtick={0.5,1,1.5,2,2.5,3}, tick label style={font=\tiny},
+    grid=major, major grid style={draw=RuleGray!45},
+    domain=0.22:3, samples=75
+]
+\addplot[Navy, very thick] {min(1/x, 13)}; \addlegendentry{$p_{\text{rep}}=1$ (def $1/d$)}
+\addplot[Teal, very thick] {min(1/(x*x), 13)}; \addlegendentry{$p_{\text{rep}}=2$ (Coulomb $1/d^2$)}
+\addplot[Amber, thick] {min(1/(x*x*x), 13)}; \addlegendentry{$p_{\text{rep}}=3$ (hard sphere $1/d^3$)}
+\draw[dashed, Muted] (axis cs:1,0) -- (axis cs:1,13);
+\end{axis}
+\end{tikzpicture}
+\end{center}
+
+\vspace{2pt}
+\begin{tabularx}{\textwidth}{L{3.2cm} Y}
+\toprule
+\thead{Exponent Regime} & \thead{Spatial Geometry \& Practical Use} \\
+\midrule
+$p_{\text{att}} = 0$ (constant) & Uniform pull at all distances; remote homologs drift slowly inward relative to cores. \\
+$p_{\text{att}} = 1$ (\textbf{default}) & Exact Hookean spring using the \code{sqrt}-free CPU/GPU fast path; crisp compact families. \\
+$p_{\text{att}} = 2$ (quadratic) & Pulls stretched satellites inward ($3^2 = 9\times$ at $d=3$) while letting tight $d<1$ cores breathe ($0.3^2 = 0.09$), exposing multi-domain bridges cleanly. \\
+$p_{\text{att}} \ge 3$ (cubic+) & Very stiff long-range band creating broad, sharp-edged clusters; keep \code{maxmove $\le 0.01$}. \\
+\midrule
+$p_{\text{rep}} = 1$ (\textbf{default}) & Slow $1/d$ long-range push (\code{sqrt}-free fast path) opening wide empty channels between unrelated families. \\
+$p_{\text{rep}} = 2$ (Coulomb $1/d^2$) & At $d=0.25$, close repulsion is $4\times$ stronger ($16$ vs $4$) to expand crowded cores so labels become readable, while $d>1$ inter-cluster push drops rapidly. \\
+$p_{\text{rep}} \ge 3$ (hard sphere) & Local nearest-neighbor cushion ($1/d^3$ vanishes for $d>2$); unrelated clusters sit close together in one frame while internal nodes spread like solid marbles. \\
+\midrule
+\thead{Best Combinations} & Keep \code{(1,1)} for fast standard layout; use \code{(2,2)} ($d_{\text{eq}} \propto a_{ij}^{-1/4}$) when extreme E-value spans crush close hits onto one pixel; try \code{(1,2)} when clusters overlap tightly internally while singletons fly outward. (Non-\code{(1,1)} disables the algebraic fast path.) \\
+\bottomrule
+\end{tabularx}
+\end{VisualGuideBox}
+
+\textbf{2. Analytical, Clustering \& Annotation Windows.}
+\begin{itemize}
+    \item \ui{Selecteds} (\code{WindowShowSelectedSequences}): Synchronized list with \ui{Find} substring filtering, \ui{OK} graph push / intersection filter (reversible via \ui{Back (k)}), \ui{Show all/selected names}, and FASTA/list save.
+    \item \ui{P-value plot}: Interactive cumulative HSP curve over $-\ln P$ / E-values to spot natural cutoffs ("elbows") before committing a toolbar threshold.
+    \item \ui{Show blast hits for sequence}: Displays residue-aligned HSP tracks with an interactive red scrubber showing domain-specific bridges in 3D (Frickey \& Lupas 2004, Fig.~1).
+    \item \ui{Get sequence with hits from/to selected}: Dual-pane one-hop neighborhood expander for iterative cluster curation.
+    \item \ui{Find clusters}: Runs N-linkage, Convex, or Network clustering (with optional Jackknife replicates) and converts discovered clusters into groups via \ui{Add each as separate sequence group}.
+    \item \ui{Edit Groups} (\code{WindowEditGroups}): Manages \code{<seqgroups>} annotations, 14 marker shapes (\code{0} circle through \code{13} inverted-Y), RGBA fills, stacking order (\code{index 0} on top), sorting, group cohesion, and per-family FASTA extraction.
+    \item \ui{Show selected sequences as text} / \ui{Rotation} / \ui{Microarray\_data} / \ui{Functional mapping} / \ui{Taxonomy}.
+\end{itemize}
+
+\begin{TipBox}{Recommended Publication Figure Workflow}
+\textbf{1)} Converge layout in 3D, then switch to \ui{Misc $\rightarrow$ Cluster in 2D} (optionally anneal with \code{cooling = 0.99}).
+\textbf{2)} Curate cluster colors, shapes, and stacking order in \ui{Windows $\rightarrow$ Edit Groups}.
+\textbf{3)} Select \ui{Draw $\rightarrow$ Edge color scaling $\rightarrow$ Adaptive / Superfamily (Quantile)} and tune \ui{Connection opacity}.
+\textbf{4)} Toggle \ui{show connections}, frame nicely with \code{Ctrl+Shift+Wheel}, and open \ui{File $\rightarrow$ Generate image...} to adjust Symbol size, gray Outline width/color, Connection blackness, and export either a transparent ARGB PNG or Vector PDF~1.4 with a non-overlapping footer legend.
+\end{TipBox}

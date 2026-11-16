@@ -1,0 +1,102 @@
+\section{High-Performance Architecture \& Verified Benchmarks}
+
+\subsection{Execution Engines, Memory Optimization \& Alpha Rendering Pipeline}
+\begin{itemize}
+    \item \textbf{CPU Parallelism (\flag{-cpu N}):} Sequences live in cache-contiguous \code{float[]} Structure-of-Arrays (SoA), and active symmetric edges live in CSR arrays (\code{adjHead}, \code{adjPeer}, \code{adjAtt}). Each thread in \code{PersistentPool} updates disjoint vertex slices with zero locks, zero atomics, and zero per-round heap allocations.
+    \item \textbf{CUDA GPU Execution (\flag{-gpu T}):} Compiled via JNI into \code{libclans\_cuda.so} / \code{clans\_cuda.dll}. Iteration batches run entirely inside GPU VRAM via four kernels: (1) shared-memory tiled $O(N^2)$ repulsion (tile~256, algebraic reciprocal fast path when $p_{\text{rep}}=1$), (2) lock-free 1-thread-per-vertex CSR attraction + origin gravity, (3) velocity clamp + momentum/cooling update, and (4) parallel state reduction. CPU/GPU parity is verified within $\text{maxDiff} < 2\times 10^{-5}$.
+    \item \textbf{Memory \& GC Footprint Reductions:} \code{MinimalHsp} and \code{MinimalAttractionValue} use golden-ratio integer mixing (\code{query * 0x9E3779B9 \^{} hit}) instead of per-edge string keys, \code{DrawArea} packs edge buckets into flat \code{int[2*E]} arrays (saving boxed object headers per visible edge), and rotation Auto-LOD automatically switches to opaque lines at $\ge 50{,}000$ edges and temporarily hides lines at $\ge 250{,}000$ edges during interactive 3D rotation ($2{,}000\,\text{ms}$ restore delay).
+    \item \textbf{Fast Pixel-Buffer Alpha Rasterizer:} Bypassing Java2D \code{MaskFill} overhead on X11/software surfaces via clipped integer Bresenham + Porter--Duff blending (\code{ConnectionRenderStyle.drawAlphaLinesToBuffer}) accelerates translucent edge drawing by \textbf{22.39$\times$} over Java2D \code{AlphaComposite}.
+\end{itemize}
+
+\subsection{Measured Benchmarks (AMD EPYC 7702P \& NVIDIA A100 80GB PCIe)}
+Table~1 reports freshly measured CPU layout latency on \code{dywergencja} (AMD EPYC 7702P, 64 cores / 128 threads, Java~21) after the SoA/CSR and memory pipeline optimizations, alongside legacy \code{clans\_orig.jar} and NVIDIA A100 80GB PCIe CUDA reference runs. Table~2 reports the translucent edge rendering microbenchmark measured on the same EPYC host.
+
+\begin{KeepTableTogether}
+\small
+\begin{tabularx}{\textwidth}{L{3.1cm} L{2.8cm} L{2.0cm} r r r L{2.2cm}}
+\toprule
+\thead{Nodes / Edges (3D)} & \thead{Engine / Host} & \thead{Mode} & \thead{Orig (ms)} & \thead{Current (ms)} & \thead{Speedup} & \thead{Parity} \\
+\midrule
+2{,}000 / 20{,}000 & EPYC 7702P CPU & 1 thread & 32.717 & \textbf{9.995} & \textbf{3.27$\times$} & exact parity \\
+2{,}000 / 20{,}000 & EPYC 7702P CPU & 64 threads & 12.261 & \textbf{0.523} & \textbf{23.44$\times$} & $6.87\times 10^{-5}$ \\
+5{,}000 / 50{,}000 & EPYC 7702P CPU & 1 thread & 208.560 & \textbf{61.330} & \textbf{3.40$\times$} & exact parity \\
+5{,}000 / 50{,}000 & EPYC 7702P CPU & 64 threads & 33.377 & \textbf{2.488} & \textbf{13.42$\times$} & $6.20\times 10^{-6}$ \\
+\midrule
+20{,}000 / 200{,}000 & EPYC 7702P CPU & 64 threads & --- & \textbf{37.207} & 1.12$\times$ vs prior & deterministic \\
+50{,}000 / 500{,}000 & EPYC 7702P CPU & 64 threads & --- & \textbf{193.000} & 1.15$\times$ vs prior & deterministic \\
+\midrule
+5{,}000 / 50{,}000 & A100 CUDA vs 64c & VRAM JNI & --- & 0.748 vs 6.362 & \textbf{8.50$\times$} & $1.86\times 10^{-5}$ \\
+20{,}000 / 200{,}000 & A100 CUDA vs 64c & VRAM JNI & --- & 2.855 vs 41.751 & \textbf{14.63$\times$} & $1.00\times 10^{-5}$ \\
+50{,}000 / 500{,}000 & A100 CUDA vs 64c & VRAM JNI & --- & 8.042 vs 221.773 & \textbf{27.58$\times$} & $1.10\times 10^{-5}$ \\
+\bottomrule
+\end{tabularx}
+\end{KeepTableTogether}
+
+\begin{KeepTableTogether}
+\small
+\begin{tabularx}{\textwidth}{L{4.5cm} Y r r r}
+\toprule
+\thead{Rendering Workload} & \thead{Comparison (EPYC 7702P, Java 21)} & \thead{Java2D (ms)} & \thead{Buffer (ms)} & \thead{Speedup} \\
+\midrule
+Translucent Edges (120k, $1000\times 800$) & \code{AlphaComposite} (\code{alpha=64}) vs \code{drawAlphaLinesToBuffer} & 8{,}975.0 & \textbf{400.8} & \textbf{22.39$\times$} \\
+\bottomrule
+\end{tabularx}
+\end{KeepTableTogether}
+
+\begin{KeepTableTogether}
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[
+    ybar, bar width=6.5pt, width=0.33\textwidth, height=4.5cm,
+    ymode=log, ymin=0.3, ymax=400,
+    ylabel={\scriptsize ms / iteration (log $\downarrow$)},
+    title={\scriptsize\bfseries\color{Navy}A. CPU Physics (EPYC 7702P)},
+    symbolic x coords={2k@1c, 2k@64c, 5k@1c, 5k@64c},
+    xtick=data, x tick label style={font=\tiny}, y tick label style={font=\tiny},
+    legend style={at={(0.03,0.97)}, anchor=north west, font=\tiny, draw=RuleGray, fill=white},
+    grid=major, major grid style={draw=RuleGray!50}
+]
+\addplot[fill=Navy!70, draw=Navy] coordinates {(2k@1c,32.717) (2k@64c,12.261) (5k@1c,208.56) (5k@64c,33.377)};
+\addplot[fill=Teal, draw=Teal!80!black] coordinates {(2k@1c,9.995) (2k@64c,0.523) (5k@1c,61.330) (5k@64c,2.488)};
+\legend{\code{clans\_orig}, Updated SoA+CSR}
+\end{axis}
+\end{tikzpicture}
+\hfill
+\begin{tikzpicture}
+\begin{axis}[
+    ybar, bar width=8pt, width=0.33\textwidth, height=4.5cm,
+    ymode=log, ymin=0.4, ymax=700,
+    ylabel={\scriptsize ms / iteration (log $\downarrow$)},
+    title={\scriptsize\bfseries\color{Navy}B. A100 GPU vs 64c CPU},
+    symbolic x coords={5k/50k, 20k/200k, 50k/500k},
+    xtick=data, x tick label style={font=\tiny}, y tick label style={font=\tiny},
+    legend style={at={(0.03,0.97)}, anchor=north west, font=\tiny, draw=RuleGray, fill=white},
+    grid=major, major grid style={draw=RuleGray!50},
+    nodes near coords, point meta=explicit symbolic,
+    every node near coord/.append style={font=\tiny, color=Ink, rotate=90, anchor=west}
+]
+\addplot[fill=Navy!70, draw=Navy] coordinates {(5k/50k,6.36) [6.36] (20k/200k,41.75) [41.8] (50k/500k,221.8) [222]};
+\addplot[fill=Teal, draw=Teal!80!black] coordinates {(5k/50k,0.75) [0.75 (8.5x)] (20k/200k,2.86) [2.86 (14.6x)] (50k/500k,8.04) [8.04 (27.6x)]};
+\legend{CPU 64c, A100 CUDA}
+\end{axis}
+\end{tikzpicture}
+\hfill
+\begin{tikzpicture}
+\begin{axis}[
+    ybar, bar width=18pt, width=0.29\textwidth, height=4.5cm,
+    ymode=log, ymin=100, ymax=32000,
+    ylabel={\scriptsize ms / frame (log $\downarrow$)},
+    title={\scriptsize\bfseries\color{Navy}C. Alpha Lines (120k)},
+    symbolic x coords={Java2D Alpha, Fast Buffer},
+    xtick=data, x tick label style={font=\tiny}, y tick label style={font=\tiny},
+    enlarge x limits=0.62,
+    grid=major, major grid style={draw=RuleGray!50},
+    nodes near coords, point meta=explicit symbolic,
+    every node near coord/.append style={font=\tiny\bfseries, color=Ink, align=center}
+]
+\addplot[fill=Navy!70, draw=Navy] coordinates {(Java2D Alpha,8975.0) [8,975 ms]};
+\addplot[fill=Amber, draw=Amber!80!black] coordinates {(Fast Buffer,400.8) [401 ms\\(22.4$\times$)]};
+\end{axis}
+\end{tikzpicture}
+\end{center}
+\end{KeepTableTogether}
