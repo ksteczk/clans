@@ -16,6 +16,7 @@ import clans.algorithms.ClusterDetectionBootstrapping;
 import clans.algorithms.fruchtermanreingold.ClusterMethods;
 import clans.algorithms.fruchtermanreingold.IterationHost;
 import clans.algorithms.fruchtermanreingold.IterationsComputerThread;
+import clans.io.BitscoreAndDescriptionIO;
 import clans.io.BlastHitHandling;
 import clans.io.ClusterDataLoadHelper;
 import clans.io.FileHandling;
@@ -346,6 +347,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 		loadalternatemenuitem = new javax.swing.JMenuItem();
 		loadtabsmenuitem = new javax.swing.JMenuItem();
 		loadgroupsmenuitem = new javax.swing.JMenuItem();
+		importDescriptionsMenuItem = new javax.swing.JMenuItem();
 		menu_misc = new javax.swing.JMenu();
 		getseqsmenuitem = new javax.swing.JMenuItem();
 		hidesingletonsmenuitem = new javax.swing.JMenuItem();
@@ -708,6 +710,14 @@ public class ProgramWindow extends javax.swing.JFrame {
 			}
 		});
 		menu_file.add(loadgroupsmenuitem);
+
+		importDescriptionsMenuItem.setText("Import sequence descriptions...");
+		importDescriptionsMenuItem.addActionListener(new java.awt.event.ActionListener() {
+			public void actionPerformed(java.awt.event.ActionEvent evt) {
+				importSequenceDescriptionsFromFile();
+			}
+		});
+		menu_file.add(importDescriptionsMenuItem);
 
 		jMenuBar1.add(menu_file);
 
@@ -1232,8 +1242,10 @@ public class ProgramWindow extends javax.swing.JFrame {
 			}
 		}
 
-		for (int i = 0; i < data.seqnum; i++) {
-			data.seqlengths[i] /= maxlength;
+		if (maxlength > 0f) {
+			for (int i = 0; i < data.seqnum; i++) {
+				data.seqlengths[i] /= maxlength;
+			}
 		}
 	}
 
@@ -1362,6 +1374,38 @@ public class ProgramWindow extends javax.swing.JFrame {
 				myseqgroupwindow.dispose();
 			}
 			draw_area.repaint();
+		}
+	}
+
+	/**
+	 * Imports a tab-delimited {@code id<TAB>description} file and updates matching sequence headers.
+	 */
+	private void importSequenceDescriptionsFromFile() {
+		if (!containsData(true)) {
+			return;
+		}
+		int returnVal = fc.showOpenDialog(this);
+		if (returnVal != JFileChooser.APPROVE_OPTION) {
+			return;
+		}
+		File selectedFile = fc.getSelectedFile();
+		try {
+			Map<String, String> descriptions = BitscoreAndDescriptionIO.loadDescriptions(selectedFile);
+			int updated;
+			synchronized (dataLock) {
+				updated = BitscoreAndDescriptionIO.applyDescriptions(data.sequence_names, descriptions);
+			}
+			if (shownames != null && shownames.isVisible()) {
+				openShowSelectedSequencesWindow();
+			}
+			draw_area.repaint();
+			JOptionPane.showMessageDialog(this,
+					"Imported " + descriptions.size() + " description entries.\nUpdated " + updated + " of "
+							+ data.sequence_names.length + " sequences.",
+					"Import sequence descriptions", JOptionPane.INFORMATION_MESSAGE);
+		} catch (IOException ex) {
+			JOptionPane.showMessageDialog(this, "Error reading descriptions file:\n" + ex.getMessage(),
+					"Import sequence descriptions", JOptionPane.ERROR_MESSAGE);
 		}
 	}
 
@@ -3691,6 +3735,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 	javax.swing.JCheckBoxMenuItem colorDotsBySequenceLengthCheckbox;
 	private javax.swing.JMenuItem loadalternatemenuitem;
 	private javax.swing.JMenuItem loadgroupsmenuitem;
+	private javax.swing.JMenuItem importDescriptionsMenuItem;
 	private javax.swing.JMenuItem loadmenuitem;
 	private javax.swing.JMenuItem loadtabsmenuitem;
 	private javax.swing.JMenuItem mapmanmenuitem;

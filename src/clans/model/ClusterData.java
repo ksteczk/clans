@@ -25,6 +25,7 @@ import clans.algorithms.fruchtermanreingold.ClusterMethods;
 import clans.algorithms.fruchtermanreingold.FruchtermanReingoldEngine;
 import clans.algorithms.fruchtermanreingold.MovementComputerThread;
 import clans.gui.Shapes;
+import clans.io.BitscoreAndDescriptionIO;
 import clans.io.ClusterDataLoadHelper;
 import clans.io.ComfortableBufferedWriter;
 import clans.misc.MyMath;
@@ -138,6 +139,7 @@ public class ClusterData {
 	private int roundsLimitBeforeStopping = -1;
 
 	private int autosaveIntervalMinutes; // the autosave interval in minutes; -1 if value not in input file, 0 = disabled
+	public String pendingDescriptionsFile = null;
 
 	public ClusterData(MinimalHsp[] blasthits, AminoAcidSequence[] sequences, String[] namearr,
 	        HashMap<String, Integer> nameshash, double eval, double pval, float scval, int verbose, int cpu,
@@ -614,6 +616,21 @@ public class ClusterData {
 			colorcutoffs = loaded_data.colorcutoffs;
 		}
 
+		if (pendingDescriptionsFile != null) {
+			try {
+				java.util.Map<String, String> descMap = BitscoreAndDescriptionIO
+						.loadDescriptions(new File(pendingDescriptionsFile));
+				int updated = BitscoreAndDescriptionIO.applyDescriptions(sequence_names, descMap);
+				System.out.println("Imported descriptions from " + pendingDescriptionsFile + ": updated " + updated
+						+ " of " + sequence_names.length + " sequences.");
+			} catch (IOException ex) {
+				System.err.println(
+						"ERROR importing descriptions from '" + pendingDescriptionsFile + "': " + ex.getMessage());
+			} finally {
+				pendingDescriptionsFile = null;
+			}
+		}
+
 		rounds = loaded_data.rounds;
 
 		seqlengths = new float[number_of_sequences];
@@ -624,8 +641,10 @@ public class ClusterData {
 				maxlength = seqlengths[i];
 			}
 		}
-		for (int i = 0; i < number_of_sequences; i++) {
-			seqlengths[i] /= maxlength;
+		if (maxlength > 0f) {
+			for (int i = 0; i < number_of_sequences; i++) {
+				seqlengths[i] /= maxlength;
+			}
 		}
 	}
 

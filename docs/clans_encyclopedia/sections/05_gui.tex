@@ -68,6 +68,7 @@ In addition to the classic 3 rows of navigation and threshold controls, the bott
     \item \ui{Print view}: Invokes OS/Java native print/PDF page dialog scaled to the viewport.
     \item \ui{Generate image...}: Opens the dedicated \textbf{Generate Image Studio} (\code{DialogGenerateImage.java}) for high-resolution transparent PNG and Vector PDF~1.4 figure export (detailed in full below).
     \item \ui{Load data in matrix format} / \ui{Load tabular data} / \ui{Append sequence groups from file}: Imports arbitrary interaction matrices, tab-delimited edge scores, or \code{<seqgroups>} annotations from another \code{.clans} project.
+    \item \ui{Import sequence descriptions...}: Loads a tab-delimited \code{id\textbackslash t description} mapping file and updates matching sequence headers (\code{id description}, without duplicating leading IDs) while immediately refreshing any open \ui{Selected Sequences} browser window.
 \end{itemize}
 
 \begin{VisualGuideBox}{Publication Image Studio: \ui{File $\rightarrow$ Generate image...} (\code{DialogGenerateImage} \& \code{ClusterImageRenderer})}

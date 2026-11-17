@@ -55,6 +55,8 @@ This compiles all sources in `src/` (including the `material-ui-swing` Look & Fe
 | `-help` | `--help`, `-?`, `?` | flag | — | Prints a concise summary of all available options and exits (`0`). |
 | `-conf <file>` | `-c` | file path | `clans.conf` | Path to a configuration file loaded before CLI overrides. |
 | `-infile <file>` | `-i`, `-in` | FASTA path | `stdin` | Input protein sequence file (FASTA) to cluster via all-vs-all BLAST. |
+| `-infile_bitscores <file>` | `-bitscores` | TSV path | `null` | Pairwise similarity/bitscore input (`id1<TAB>id2<TAB>score`, `score >= 0`, higher = stronger, e.g. HHsearch). Skips BLAST, registers all IDs with empty sequence stubs, and derives monotonic synthetic E-values (`2^(-score)` for `max <= 900`, or `10^(-(300/max)*score)` when `max > 900` to avoid IEEE-754 underflow). |
+| `-import_descriptions <file>` | `-descriptions`, `-desc` | TSV path | `null` | Attaches or replaces sequence descriptions (`id<TAB>description`, also available in GUI via `File -> Import sequence descriptions...`). Matches existing sequences by ID token (`-infile`, `-infile_bitscores`, `-load`, or `-olddata`); with `-load ... -nographics T -saveto ...`, defaults to `-rounds 0` so descriptions are saved without altering coordinates. |
 | `-load <file>` | `-l` | `.clans` path | `null` | Load an existing `.clans` file (skips BLAST search; sets `-docalc F`). Passing a single bare filename without `-` acts like `-load <file>`. |
 | `-saveto <file>` | — | `.clans` path | `null` | Output `.clans` file path when running headless (`-infile -nographics T`, `-load` + `-rounds`, or `-olddata` + `-newseqs` + `-nographics T`). |
 | `-docalc <T\|F>` | — | boolean | `T` | `T` runs BLAST/clustering computations (or headless actions); `F` opens GUI directly without running initial BLAST. |
@@ -153,6 +155,18 @@ java -Xmx8g -jar target/clans.jar -load project.clans -rounds 5000 -gpu T -cpu 1
 ### Multi-threaded sequence addition in headless mode (`BLAST+` or `-blastpgp`)
 ```bash
 java -Xmx8g -jar target/clans.jar -olddata project.clans -newseqs new_batch.fasta -cpu 8 -exhaustive 1 -rounds 200 -nographics T -saveto project_updated.clans
+```
+
+### Cluster external HHsearch / bitscore pairs (`-infile_bitscores`) and attach descriptions
+```bash
+# Cluster id1<TAB>id2<TAB>score (synthetic E-values computed automatically) + attach id<TAB>description
+java -Xmx8g -jar target/clans.jar -infile_bitscores hhsearch_scores.tsv -import_descriptions seq_descriptions.tsv -eval 1e-3 -pval 1e-4 -rounds 1000 -nographics T -saveto hhsearch_clustered.clans
+
+# Or launch the GUI directly from bitscores + descriptions:
+java -Xmx4g -jar target/clans.jar -infile_bitscores hhsearch_scores.tsv -import_descriptions seq_descriptions.tsv
+
+# Attach or update descriptions inside an existing .clans project headlessly (0 layout rounds):
+java -jar target/clans.jar -load hhsearch_clustered.clans -import_descriptions updated_desc.tsv -nographics T -saveto hhsearch_annotated.clans
 ```
 
 ---

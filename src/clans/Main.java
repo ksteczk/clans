@@ -11,6 +11,7 @@ import clans.algorithms.fruchtermanreingold.FruchtermanReingoldEngine;
 import clans.gui.ProgramWindow;
 import clans.headless.ClusteringWithoutGui;
 import clans.io.AlignmentHandling;
+import clans.io.BitscoreAndDescriptionIO;
 import clans.io.BlastTempFiles;
 import clans.io.BlastVersion2;
 import clans.io.ClusterDataLoadHelper;
@@ -158,6 +159,8 @@ public class Main {
 	static String olddata = "";
 	static String newseqs = "";
 	static String input_filename = null;
+	static String bitscoresFilename = null;
+	static String descriptionsFilename = null;
 	static boolean enrichseqs = false;
 	static double gatherseqseval = 1e-10;
 	static double rmseqseval = 1e-25;
@@ -206,6 +209,8 @@ public class Main {
 		olddata = "";
 		newseqs = "";
 		input_filename = null;
+		bitscoresFilename = null;
+		descriptionsFilename = null;
 		enrichseqs = false;
 		gatherseqseval = 1e-10;
 		rmseqseval = 1e-25;
@@ -246,6 +251,8 @@ public class Main {
 		sb.append("-help | --help | -?   Print this summary of available options\n");
 		sb.append("-conf | -c <file>     Configuration file (def: clans.conf)\n");
 		sb.append("-infile | -i <file>   Input FASTA sequence file (def: stdin)\n");
+		sb.append("-infile_bitscores <f> Tab-delimited id1<TAB>id2<TAB>score -> synthetic E-values (alias: -bitscores)\n");
+		sb.append("-import_descriptions  Tab-delimited id<TAB>description metadata (aliases: -descriptions, -desc)\n");
 		sb.append("-load | -l <file>     Load existing .clans file (skips BLAST)\n");
 		sb.append("-rounds <int>         Clustering rounds in headless mode (def: ").append(dorounds).append(")\n");
 		sb.append("-saveto <file>        Save .clans results (headless -infile, -load/-rounds, or -newseqs)\n");
@@ -295,6 +302,12 @@ public class Main {
 		System.out.println("conffile=" + conffilename);
 		System.out.println("infilename=" + infilename);
 		System.out.println("loadname=" + input_filename);
+		if (bitscoresFilename != null) {
+			System.out.println("bitscoresFile=" + bitscoresFilename);
+		}
+		if (descriptionsFilename != null) {
+			System.out.println("descriptionsFile=" + descriptionsFilename);
+		}
 
 		if (input_filename != null && dorounds >= 0) {
 			System.out.println("rounds=" + dorounds);
@@ -362,45 +375,89 @@ public class Main {
 			print_settings();
 		}
 
+		Map<String, String> cliDescriptions = null;
+		if (descriptionsFilename != null) {
+			try {
+				cliDescriptions = BitscoreAndDescriptionIO.loadDescriptions(new File(descriptionsFilename));
+			} catch (IOException e) {
+				System.err.println(
+						"ERROR reading descriptions file '" + descriptionsFilename + "': " + e.getMessage());
+				return false;
+			}
+		}
+
 		if (docalc) {
 
-			if (olddata.length() == 0) { // generate similarities by running
-											// BLAST on the input fasta file
-				AminoAcidSequence[] sequences = AlignmentHandling.parse_fasta_format(infilename);
+			if (olddata.length() == 0) {
+				AminoAcidSequence[] sequences;
+				HashMap<String, Integer> sequence_name_internal_mapping;
+				String[] sequence_names;
+				MinimalHsp[] blasthits;
 
-				if (verbose > 3) {
-					System.out.println("sequences read:");
-					for (int i = 0; i < sequences.length; i++) {
-						System.out.println(i + " " + sequences[i].name);
-						System.out.println(i + " " + sequences[i].seq);
+				if (bitscoresFilename != null) {
+					BitscoreAndDescriptionIO.BitscoreImportResult bitscoreResult;
+					try {
+						bitscoreResult = BitscoreAndDescriptionIO.loadBitscores(new File(bitscoresFilename), eval);
+					} catch (IOException | ParseException e) {
+						System.err.println(
+								"ERROR reading bitscores file '" + bitscoresFilename + "': " + e.getMessage());
+						return false;
 					}
+					sequences = bitscoreResult.sequences;
+					sequence_names = bitscoreResult.sequenceNames;
+					sequence_name_internal_mapping = bitscoreResult.nameMapping;
+					blasthits = bitscoreResult.blasthits;
+					if (sequences.length <= 1) {
+						System.err.println("One or less entries read, nothing to do.");
+						return true;
+					}
+					String conversionMode = bitscoreResult.usedScaledMapping
+							? String.format(Locale.US, "log10-scaled (10^(-300*score/%.4g))", bitscoreResult.maxScore)
+							: "Karlin-Altschul base-2 (2^-score)";
+					System.out.println("Loaded " + sequences.length + " entries and " + blasthits.length
+							+ " directed pairs from '" + bitscoresFilename + "' (max score=" + bitscoreResult.maxScore
+							+ ", mapping=" + conversionMode + ", min synthetic E="
+							+ String.format(Locale.US, "%.3e", bitscoreResult.minSyntheticEvalue) + ", eval cutoff="
+							+ eval + ").");
+				} else {
+					// generate similarities by running BLAST on the input fasta file
+					sequences = AlignmentHandling.parse_fasta_format(infilename);
+
+					if (verbose > 3) {
+						System.out.println("sequences read:");
+						for (int i = 0; i < sequences.length; i++) {
+							System.out.println(i + " " + sequences[i].name);
+							System.out.println(i + " " + sequences[i].seq);
+						}
+					}
+
+					if (sequences.length <= 1) {
+						System.err.println("One or less sequences read, nothing to do.");
+						return true;
+					}
+
+					// now set up a vector array that will hold the blast hsp's
+					sequence_name_internal_mapping = new HashMap<String, Integer>(
+							(int) (sequences.length / 0.84), (float) 0.85);// mapping of names to array indices
+					sequence_names = new String[sequences.length];
+					for (int i = 0; i < sequences.length; i++) {
+						sequence_names[i] = sequences[i].name;
+						sequences[i].name = new String("sequence" + i); // assign internally used names
+						sequence_name_internal_mapping.put(sequences[i].name, new Integer(i));
+						sequences[i].seq = sequences[i].seq.toUpperCase();
+					}
+
+					// run blast
+					boolean isblastplus = !BlastTempFiles.isLegacyBlastCommand(blastpath);
+					BlastVersion2 mysearchblast = new BlastVersion2(errbuff, addblastvbparam, isblastplus, cpu,
+							blastblocks, cmd, blastpath, formatdbpath, eval, pval, coverage, scval, ident, verbose,
+							saveblastname, readblast, sequence_name_internal_mapping, mtMode);
+					blasthits = mysearchblast.gethits(sequences);
+					mysearchblast = null;
 				}
 
 				int sequence_number = sequences.length;
-
-				if (sequence_number <= 1) {
-					System.err.println("One or less sequences read, nothing to do.");
-					return true;
-				}
-
-				// now set up a vector array that will hold the blast hsp's
-				HashMap<String, Integer> sequence_name_internal_mapping = new HashMap<String, Integer>(
-						(int) (sequence_number / 0.84), (float) 0.85);// mapping of names to array indices
-				String[] sequence_names = new String[sequence_number];
-				for (int i = 0; i < sequence_number; i++) {
-					sequence_names[i] = sequences[i].name;
-					sequences[i].name = new String("sequence" + i); // assign internally used names
-					sequence_name_internal_mapping.put(sequences[i].name, new Integer(i));
-					sequences[i].seq = sequences[i].seq.toUpperCase();
-				}
-
-				// run blast
-				boolean isblastplus = !BlastTempFiles.isLegacyBlastCommand(blastpath);
-				BlastVersion2 mysearchblast = new BlastVersion2(errbuff, addblastvbparam, isblastplus, cpu,
-						blastblocks, cmd, blastpath, formatdbpath, eval, pval, coverage, scval, ident, verbose,
-						saveblastname, readblast, sequence_name_internal_mapping, mtMode);
-				MinimalHsp[] blasthits = mysearchblast.gethits(sequences);
-				mysearchblast = null;
+				applyCliDescriptionsIfPresent(sequence_names, cliDescriptions);
 
 				// start the GUI or export headlessly
 				if (nographics == false) {
@@ -425,7 +482,8 @@ public class Main {
 					}
 					if (!saveHeadlessDataset(blasthits, ClusterMethods.removeGapsFromSequences(sequences),
 							sequence_names, sequence_name_internal_mapping, initPos, 0.01f, pval, null, null,
-							"done clustering input sequences")) {
+							bitscoresFilename != null ? "done preparing bitscore dataset"
+									: "done clustering input sequences")) {
 						return false;
 					}
 				} else {
@@ -514,6 +572,8 @@ public class Main {
 
 				newaln = null;
 				readdata = null;
+				applyCliDescriptionsIfPresent(sequence_names, cliDescriptions);
+
 				if (nographics == false) { // start the GUI
 					System.out.println("...reading data");
 					ClusterData myclusterdata = new ClusterData(new MinimalHsp[0], new AminoAcidSequence[0],
@@ -571,6 +631,8 @@ public class Main {
 					readdata.inaln[i].seq = readdata.inaln[i].seq.toUpperCase();
 				}
 
+				applyCliDescriptionsIfPresent(sequence_names, cliDescriptions);
+
 				if (nographics == false) { // start the GUI
 					System.out.println("...reading data");
 					ClusterData myclusterdata = new ClusterData(new MinimalHsp[0], new AminoAcidSequence[0],
@@ -595,6 +657,10 @@ public class Main {
 
 		} else { // no need to prepare anything, just load an existing CLANS file
 
+			if (descriptionsFilename != null && nographics && savetoname != null && dorounds < 0) {
+				dorounds = 0;
+			}
+
 			if (dorounds >= 0 && savetoname != null) {
 				// run in non-GUI mode if dorounds and savetoname are set
 				if (!run_clans_without_gui()) {
@@ -611,6 +677,7 @@ public class Main {
 							errbuff, input_filename);
 
 					myclusterdata.setRoundsLimit(dorounds);
+					myclusterdata.pendingDescriptionsFile = descriptionsFilename;
 
 					ProgramWindow myclusterer = new ProgramWindow(myclusterdata);
 					
@@ -623,6 +690,15 @@ public class Main {
 			}
 		}
 		return true;
+	}
+
+	private static void applyCliDescriptionsIfPresent(String[] sequenceNames, Map<String, String> cliDescriptions) {
+		if (cliDescriptions == null || sequenceNames == null) {
+			return;
+		}
+		int updated = BitscoreAndDescriptionIO.applyDescriptions(sequenceNames, cliDescriptions);
+		System.out.println("Imported descriptions from " + descriptionsFilename + ": updated " + updated + " of "
+				+ sequenceNames.length + " sequences.");
 	}
 
 	/**
@@ -691,6 +767,7 @@ public class Main {
 				blastpath, addblastvbparam, formatdbpath, referencedb, errbuff, input_filename);
 
 		myclusterdata.setRoundsLimit(dorounds);
+		myclusterdata.pendingDescriptionsFile = descriptionsFilename;
 
 		ClusteringWithoutGui myclusterer = new ClusteringWithoutGui(myclusterdata);
 
@@ -719,16 +796,18 @@ public class Main {
 			myclusterer.data.compute_attraction_values();
 		}
 
-		myclusterer.startstopthread(); // start the thread
-		int waittime = 15000;// 15 seconds
-		synchronized (myclusterer) {
-			while (myclusterer.mythread.stop == false) {
-				System.out.println("done clustering round " + myclusterer.data.roundsCompleted);
-				try {
-					myclusterer.wait(waittime);
-				} catch (InterruptedException ie) {
-					System.err.println("ERROR, interrupted wait in Main\n");
-					System.exit(-5);
+		if (dorounds > 0) {
+			myclusterer.startstopthread(); // start the thread
+			int waittime = 15000;// 15 seconds
+			synchronized (myclusterer) {
+				while (myclusterer.mythread.stop == false) {
+					System.out.println("done clustering round " + myclusterer.data.roundsCompleted);
+					try {
+						myclusterer.wait(waittime);
+					} catch (InterruptedException ie) {
+						System.err.println("ERROR, interrupted wait in Main\n");
+						System.exit(-5);
+					}
 				}
 			}
 		}
@@ -795,6 +874,32 @@ public class Main {
 					infilename = args[i];
 				} else {
 					System.err.println("Error reading -infile, missing argument.");
+					return false;
+				}
+				i++;
+				continue;
+			}
+
+			if (args[i].equalsIgnoreCase("-infile_bitscores") || args[i].equalsIgnoreCase("-bitscores")) {
+				i++;
+				if (i < args.length) {
+					bitscoresFilename = args[i];
+					docalc = true;
+				} else {
+					System.err.println("Error reading -infile_bitscores, missing argument.");
+					return false;
+				}
+				i++;
+				continue;
+			}
+
+			if (args[i].equalsIgnoreCase("-import_descriptions") || args[i].equalsIgnoreCase("-descriptions")
+					|| args[i].equalsIgnoreCase("-desc")) {
+				i++;
+				if (i < args.length) {
+					descriptionsFilename = args[i];
+				} else {
+					System.err.println("Error reading -import_descriptions, missing argument.");
 					return false;
 				}
 				i++;

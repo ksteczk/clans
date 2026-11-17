@@ -23,6 +23,8 @@ java -Xmx8g -jar target/clans.jar [options]
 \flag{-help} & \code{--help}, \code{-?}, \code{?} & --- & Prints a structured CLI summary table and exits cleanly (\code{0}). \\
 \flag{-conf <file>} & \code{-c} & \code{clans.conf} & Configuration file read before command-line flags are parsed. \\
 \flag{-infile <file>} & \code{-i}, \code{-in} & \code{stdin} & Input FASTA protein sequence file. Triggers database formatting and all-vs-all BLAST search (unless satisfied from cache). \\
+\flag{-infile\_bitscores <file>} & \code{-bitscores} & \code{null} & Pairwise similarity/bitscore TSV (\code{id1\textbackslash t id2\textbackslash t score}, $\text{score}\ge 0$). Skips BLAST, registers all vertices with empty stubs, and derives monotonic synthetic E-values for clustering. \\
+\flag{-import\_descriptions <file>} & \code{-descriptions}, \code{-desc} & \code{null} & Attaches or replaces descriptions from a \code{id\textbackslash t description} file across \flag{-infile}, \flag{-infile\_bitscores}, \flag{-load}, or \flag{-olddata} (defaults to \flag{-rounds 0} in headless \flag{-load + -saveto}). \\
 \flag{-load <file>} & \code{-l} & \code{null} & Loads an existing \code{.clans} project directly, skipping BLAST and setting \flag{-docalc F} unless \flag{-rounds} is given. \\
 \flag{-saveto <file>} & --- & \code{null} & Output \code{.clans} path for headless runs: exports after \flag{-infile -nographics T}, \flag{-load} with \flag{-rounds $\ge 0$}, or \flag{-olddata -newseqs -nographics T}. \\
 \flag{-docalc <T|F>} & --- & \code{T} & \code{T} runs BLAST/layout computation; \code{F} opens an empty GUI window so you can open projects via \ui{File $\rightarrow$ Load Run}. \\
@@ -31,6 +33,15 @@ java -Xmx8g -jar target/clans.jar [options]
 \bottomrule
 \end{tabularx}
 \end{KeepTableTogether}
+
+\begin{NavyNoteBox}{External Bitscores (\flag{-infile\_bitscores}) \& Description Metadata (\flag{-import\_descriptions})}
+When starting from non-BLAST similarity scores (e.g., HHsearch bitscores \code{id1\textbackslash t id2\textbackslash t score} with $\text{score} \in [0, +\infty)$), CLANS preserves all vertices with empty sequence stubs and maps directed positive edges smoothly into synthetic E-values before symmetric attraction normalization:
+\begin{itemize}
+    \item \textbf{Standard range ($\max \text{score} \le 900$):} Karlin--Altschul base-2 decay $E_{\text{syn}} = \max(\text{Double.MIN\_NORMAL},\, 2^{-\text{score}})$ matches native BLAST bitscore-to-E-value scaling per query--hit pair.
+    \item \textbf{Extended range ($\max \text{score} > 900$):} Automatic log-linear rescaling $E_{\text{syn}} = \max(10^{-300},\, 10^{-(300/\max\text{score})\cdot\text{score}})$ prevents IEEE-754 underflow to zero while keeping rank order, \ui{P-value plot} curves, and \ui{Adaptive / Superfamily (Quantile)} coloring informative.
+    \item \textbf{Annotation import:} Pair with \flag{-import\_descriptions} in CLI (or \ui{File $\rightarrow$ Import sequence descriptions...} in the GUI) to enrich bare identifiers with readable labels (\code{id description}) without duplicating leading IDs.
+\end{itemize}
+\end{NavyNoteBox}
 
 \subsection{Layout Physics, Hardware Acceleration \& Headless Clustering}
 \begin{KeepTableTogether}
@@ -116,4 +127,10 @@ java -Xmx8g -jar target/clans.jar -olddata base.clans -newseqs extra.fasta -cpu 
 
 # 5. Force fresh BLAST+ recompute into a custom scratch cache without GUI:
 java -Xmx8g -jar target/clans.jar -infile batch.fasta -cpu 16 -readblast F -tmpblasthsp /scratch/batch_hsp.txt -nographics T
+
+# 6. Cluster HHsearch bitscores (id1<TAB>id2<TAB>score) + import id<TAB>description headlessly:
+java -Xmx8g -jar target/clans.jar -infile_bitscores hhsearch_scores.tsv -import_descriptions seq_desc.tsv -eval 1e-3 -pval 1e-4 -rounds 1000 -nographics T -saveto hhsearch.clans
+
+# 7. Attach or refresh sequence descriptions on an existing .clans project (0 rounds):
+java -jar target/clans.jar -load hhsearch.clans -import_descriptions updated_desc.tsv -nographics T -saveto hhsearch_annotated.clans
 \end{CodeBlock}
