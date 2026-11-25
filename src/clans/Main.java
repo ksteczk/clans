@@ -160,6 +160,8 @@ public class Main {
 	static String newseqs = "";
 	static String input_filename = null;
 	static String bitscoresFilename = null;
+	static double maxBitscore = -1.0;
+	static double thresholdBitscore = -1.0;
 	static String descriptionsFilename = null;
 	static boolean enrichseqs = false;
 	static double gatherseqseval = 1e-10;
@@ -210,6 +212,8 @@ public class Main {
 		newseqs = "";
 		input_filename = null;
 		bitscoresFilename = null;
+		maxBitscore = -1.0;
+		thresholdBitscore = -1.0;
 		descriptionsFilename = null;
 		enrichseqs = false;
 		gatherseqseval = 1e-10;
@@ -252,6 +256,8 @@ public class Main {
 		sb.append("-conf | -c <file>     Configuration file (def: clans.conf)\n");
 		sb.append("-infile | -i <file>   Input FASTA sequence file (def: stdin)\n");
 		sb.append("-infile_bitscores <f> Tab-delimited id1<TAB>id2<TAB>score -> synthetic E-values (alias: -bitscores)\n");
+		sb.append("-max_score <double>   Upper score cap for -infile_bitscores (above capped at max; def: unset)\n");
+		sb.append("-threshold_score <d>  Score mapped to E=0.001; below scales linearly 0.001..0.1 (def: unset)\n");
 		sb.append("-import_descriptions  Tab-delimited id<TAB>description metadata (aliases: -descriptions, -desc)\n");
 		sb.append("-load | -l <file>     Load existing .clans file (skips BLAST)\n");
 		sb.append("-rounds <int>         Clustering rounds in headless mode (def: ").append(dorounds).append(")\n");
@@ -304,6 +310,12 @@ public class Main {
 		System.out.println("loadname=" + input_filename);
 		if (bitscoresFilename != null) {
 			System.out.println("bitscoresFile=" + bitscoresFilename);
+		}
+		if (maxBitscore > 0.0) {
+			System.out.println("max_score=" + maxBitscore);
+		}
+		if (thresholdBitscore > 0.0) {
+			System.out.println("threshold_score=" + thresholdBitscore);
 		}
 		if (descriptionsFilename != null) {
 			System.out.println("descriptionsFile=" + descriptionsFilename);
@@ -397,8 +409,9 @@ public class Main {
 				if (bitscoresFilename != null) {
 					BitscoreAndDescriptionIO.BitscoreImportResult bitscoreResult;
 					try {
-						bitscoreResult = BitscoreAndDescriptionIO.loadBitscores(new File(bitscoresFilename), eval);
-					} catch (IOException | ParseException e) {
+						bitscoreResult = BitscoreAndDescriptionIO.loadBitscores(
+								new File(bitscoresFilename), eval, maxBitscore, thresholdBitscore);
+					} catch (IOException | ParseException | IllegalArgumentException e) {
 						System.err.println(
 								"ERROR reading bitscores file '" + bitscoresFilename + "': " + e.getMessage());
 						return false;
@@ -411,9 +424,17 @@ public class Main {
 						System.err.println("One or less entries read, nothing to do.");
 						return true;
 					}
-					String conversionMode = bitscoreResult.usedScaledMapping
-							? String.format(Locale.US, "log10-scaled (10^(-300*score/%.4g))", bitscoreResult.maxScore)
-							: "Karlin-Altschul base-2 (2^-score)";
+					String conversionMode;
+					if (thresholdBitscore > 0.0) {
+						conversionMode = String.format(Locale.US,
+								"threshold-anchored (<=%.4g linear 0.1->0.001; >%.4g log10->1e-300 at max=%.4g)",
+								thresholdBitscore, thresholdBitscore, bitscoreResult.maxScore);
+					} else if (bitscoreResult.usedScaledMapping) {
+						conversionMode = String.format(Locale.US, "log10-scaled (10^(-300*score/%.4g))",
+								bitscoreResult.maxScore);
+					} else {
+						conversionMode = "Karlin-Altschul base-2 (2^-score)";
+					}
 					System.out.println("Loaded " + sequences.length + " entries and " + blasthits.length
 							+ " directed pairs from '" + bitscoresFilename + "' (max score=" + bitscoreResult.maxScore
 							+ ", mapping=" + conversionMode + ", min synthetic E="
@@ -889,6 +910,36 @@ public class Main {
 					System.err.println("Error reading -infile_bitscores, missing argument.");
 					return false;
 				}
+				i++;
+				continue;
+			}
+
+			if (args[i].equalsIgnoreCase("-max_score") || args[i].equalsIgnoreCase("-maxscore")) {
+				i++;
+				if (i >= args.length) {
+					System.err.println("Error reading -max_score, missing argument.");
+					return false;
+				}
+				double parsed = parsePositiveDoubleOption("-max_score", args[i]);
+				if (Double.isNaN(parsed)) {
+					return false;
+				}
+				maxBitscore = parsed;
+				i++;
+				continue;
+			}
+
+			if (args[i].equalsIgnoreCase("-threshold_score") || args[i].equalsIgnoreCase("-thresholdscore")) {
+				i++;
+				if (i >= args.length) {
+					System.err.println("Error reading -threshold_score, missing argument.");
+					return false;
+				}
+				double parsed = parsePositiveDoubleOption("-threshold_score", args[i]);
+				if (Double.isNaN(parsed)) {
+					return false;
+				}
+				thresholdBitscore = parsed;
 				i++;
 				continue;
 			}
@@ -1554,7 +1605,26 @@ public class Main {
 			System.err.println("unknown option " + args[i]);
 			return false;
 		}
+		if (maxBitscore > 0.0 && thresholdBitscore > 0.0 && maxBitscore < thresholdBitscore) {
+			System.err.println("ERROR: -max_score (" + maxBitscore + ") cannot be less than -threshold_score ("
+					+ thresholdBitscore + ").");
+			return false;
+		}
 		return true;
+	}
+
+	private static double parsePositiveDoubleOption(String flagName, String rawValue) {
+		try {
+			double parsed = Double.parseDouble(rawValue);
+			if (Double.isNaN(parsed) || Double.isInfinite(parsed) || parsed <= 0.0) {
+				System.err.println("ERROR: " + flagName + " must be a finite number > 0 (got " + rawValue + ")");
+				return Double.NaN;
+			}
+			return parsed;
+		} catch (NumberFormatException e) {
+			System.err.println("ERROR: unable to parse number from '" + rawValue + "' in " + flagName);
+			return Double.NaN;
+		}
 	}
 
 	/**

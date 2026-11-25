@@ -55,7 +55,9 @@ This compiles all sources in `src/` (including the `material-ui-swing` Look & Fe
 | `-help` | `--help`, `-?`, `?` | flag | — | Prints a concise summary of all available options and exits (`0`). |
 | `-conf <file>` | `-c` | file path | `clans.conf` | Path to a configuration file loaded before CLI overrides. |
 | `-infile <file>` | `-i`, `-in` | FASTA path | `stdin` | Input protein sequence file (FASTA) to cluster via all-vs-all BLAST. |
-| `-infile_bitscores <file>` | `-bitscores` | TSV path | `null` | Pairwise similarity/bitscore input (`id1<TAB>id2<TAB>score`, `score >= 0`, higher = stronger, e.g. HHsearch). Skips BLAST, registers all IDs with empty sequence stubs, and derives monotonic synthetic E-values (`2^(-score)` for `max <= 900`, or `10^(-(300/max)*score)` when `max > 900` to avoid IEEE-754 underflow). |
+| `-infile_bitscores <file>` | `-bitscores` | TSV path | `null` | Pairwise similarity/bitscore input (`id1<TAB>id2<TAB>score`, `score >= 0`, higher = stronger, e.g. HHsearch). Automatically skips a header line if line 1 has non-numeric text in the score column. Skips BLAST, registers all IDs with empty sequence stubs, and derives monotonic synthetic E-values (default: `2^(-score)` for `max <= 900` or `10^(-(300/max)*score)` above `900`; customizable via `-max_score` and `-threshold_score`). |
+| `-max_score <double>` | `-maxscore` | double (`> 0`) | unset (`-1`) | Optional upper score cap for `-infile_bitscores`. Any input score above `max_score` is clamped to `max_score`. |
+| `-threshold_score <double>` | `-thresholdscore` | double (`> 0`) | unset (`-1`) | Optional anchor score for `-infile_bitscores` mapped to synthetic E-value `0.001`. Scores in `(0, threshold_score]` scale linearly in E-value from `0.1` down to `0.001` (retaining weak connections under default `-pval 0.1`), while scores in `(threshold_score, max_score]` scale log-linearly down to `1e-300`. Must satisfy `max_score >= threshold_score` when both are given. |
 | `-import_descriptions <file>` | `-descriptions`, `-desc` | TSV path | `null` | Attaches or replaces sequence descriptions (`id<TAB>description`, also available in GUI via `File -> Import sequence descriptions...`). Matches existing sequences by ID token (`-infile`, `-infile_bitscores`, `-load`, or `-olddata`); with `-load ... -nographics T -saveto ...`, defaults to `-rounds 0` so descriptions are saved without altering coordinates. |
 | `-load <file>` | `-l` | `.clans` path | `null` | Load an existing `.clans` file (skips BLAST search; sets `-docalc F`). Passing a single bare filename without `-` acts like `-load <file>`. |
 | `-saveto <file>` | — | `.clans` path | `null` | Output `.clans` file path when running headless (`-infile -nographics T`, `-load` + `-rounds`, or `-olddata` + `-newseqs` + `-nographics T`). |
@@ -159,8 +161,11 @@ java -Xmx8g -jar target/clans.jar -olddata project.clans -newseqs new_batch.fast
 
 ### Cluster external HHsearch / bitscore pairs (`-infile_bitscores`) and attach descriptions
 ```bash
-# Cluster id1<TAB>id2<TAB>score (synthetic E-values computed automatically) + attach id<TAB>description
+# Cluster id1<TAB>id2<TAB>score (default mapping) + attach id<TAB>description
 java -Xmx8g -jar target/clans.jar -infile_bitscores hhsearch_scores.tsv -import_descriptions seq_descriptions.tsv -eval 1e-3 -pval 1e-4 -rounds 1000 -nographics T -saveto hhsearch_clustered.clans
+
+# Custom anchored mapping: cap scores > 120, map score 20 -> E=0.001, scale < 20 linearly to E=0.1 (header auto-skipped):
+java -Xmx8g -jar target/clans.jar -infile_bitscores custom_scores.tsv -max_score 120 -threshold_score 20 -rounds 1000 -nographics T -saveto anchored.clans
 
 # Or launch the GUI directly from bitscores + descriptions:
 java -Xmx4g -jar target/clans.jar -infile_bitscores hhsearch_scores.tsv -import_descriptions seq_descriptions.tsv

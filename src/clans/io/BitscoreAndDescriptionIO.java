@@ -25,6 +25,9 @@ public final class BitscoreAndDescriptionIO {
 
     private static final double DIRECT_BITSCORE_MAX = 900.0;
     private static final double TARGET_MAX_NEG_LOG10 = 300.0;
+    private static final double THRESHOLD_EVALUE = 0.001;
+    private static final double THRESHOLD_NEG_LOG10 = 3.0;
+    private static final double BELOW_THRESHOLD_MAX_EVALUE = 0.1;
 
     private BitscoreAndDescriptionIO() {
     }
@@ -41,6 +44,8 @@ public final class BitscoreAndDescriptionIO {
         public final double minSyntheticEvalue;
         public final boolean usedScaledMapping;
         public final double exponentScale;
+        public final double maxScoreCap;
+        public final double thresholdScore;
 
         public BitscoreImportResult(
                 AminoAcidSequence[] sequences,
@@ -51,6 +56,21 @@ public final class BitscoreAndDescriptionIO {
                 double minSyntheticEvalue,
                 boolean usedScaledMapping,
                 double exponentScale) {
+            this(sequences, sequenceNames, nameMapping, blasthits, maxScore, minSyntheticEvalue, usedScaledMapping,
+                    exponentScale, -1.0, -1.0);
+        }
+
+        public BitscoreImportResult(
+                AminoAcidSequence[] sequences,
+                String[] sequenceNames,
+                HashMap<String, Integer> nameMapping,
+                MinimalHsp[] blasthits,
+                double maxScore,
+                double minSyntheticEvalue,
+                boolean usedScaledMapping,
+                double exponentScale,
+                double maxScoreCap,
+                double thresholdScore) {
             this.sequences = sequences;
             this.sequenceNames = sequenceNames;
             this.nameMapping = nameMapping;
@@ -59,6 +79,8 @@ public final class BitscoreAndDescriptionIO {
             this.minSyntheticEvalue = minSyntheticEvalue;
             this.usedScaledMapping = usedScaledMapping;
             this.exponentScale = exponentScale;
+            this.maxScoreCap = maxScoreCap;
+            this.thresholdScore = thresholdScore;
         }
     }
 
@@ -92,23 +114,68 @@ public final class BitscoreAndDescriptionIO {
     }
 
     /**
-     * Reads a pairwise score file ({@code id1 TAB id2 TAB score}) and constructs synthetic HSPs and
-     * stub {@link AminoAcidSequence} records matching CLANS internal naming conventions.
+     * Converts a non-negative similarity score into a synthetic E-value with optional upper cap
+     * ({@code maxScoreCap > 0}) and threshold anchor ({@code thresholdScore > 0}).
+     * When {@code thresholdScore > 0}: scores at {@code thresholdScore} map to {@code 0.001}; scores
+     * in {@code [0, thresholdScore]} scale linearly from {@code 0.1} down to {@code 0.001}; and
+     * scores in {@code (thresholdScore, effectiveMax]} scale exponentially to {@code 1e-300}.
+     */
+    public static double convertScoreToSyntheticEvalue(
+            double score, double maxScore, double maxScoreCap, double thresholdScore) {
+        if (Double.isNaN(score) || Double.isInfinite(score) || score <= 0.0) {
+            return (thresholdScore > 0.0) ? BELOW_THRESHOLD_MAX_EVALUE : 1.0;
+        }
+        double effectiveMax = (maxScoreCap > 0.0) ? maxScoreCap : maxScore;
+        double effectiveScore = (maxScoreCap > 0.0) ? Math.min(score, maxScoreCap) : score;
+        if (thresholdScore > 0.0) {
+            if (effectiveScore <= thresholdScore) {
+                double frac = effectiveScore / thresholdScore;
+                return THRESHOLD_EVALUE + (BELOW_THRESHOLD_MAX_EVALUE - THRESHOLD_EVALUE) * (1.0 - frac);
+            }
+            if (effectiveMax <= thresholdScore) {
+                return THRESHOLD_EVALUE;
+            }
+            double t = Math.min(1.0, (effectiveScore - thresholdScore) / (effectiveMax - thresholdScore));
+            double negLog10 = THRESHOLD_NEG_LOG10 + (TARGET_MAX_NEG_LOG10 - THRESHOLD_NEG_LOG10) * t;
+            return Math.max(1e-300, Math.pow(10.0, -negLog10));
+        }
+        return convertScoreToSyntheticEvalue(effectiveScore, effectiveMax);
+    }
+
+    /**
+     * Reads a pairwise score file ({@code id1 TAB id2 TAB score}) using default scaling.
      */
     public static BitscoreImportResult loadBitscores(File inputFile, double maxEval)
+            throws IOException, ParseException {
+        return loadBitscores(inputFile, maxEval, -1.0, -1.0);
+    }
+
+    /**
+     * Reads a pairwise score file ({@code id1 TAB id2 TAB score}) and constructs synthetic HSPs and
+     * stub {@link AminoAcidSequence} records matching CLANS internal naming conventions, applying
+     * optional {@code maxScoreCap} and {@code thresholdScore} anchors and skipping a header row if
+     * the first data line has a non-numeric score column.
+     */
+    public static BitscoreImportResult loadBitscores(
+            File inputFile, double maxEval, double maxScoreCap, double thresholdScore)
             throws IOException, ParseException {
         if (inputFile == null || !inputFile.exists()) {
             throw new FileNotFoundException("Bitscore input file not found: " + inputFile);
         }
+        if (maxScoreCap > 0.0 && thresholdScore > 0.0 && maxScoreCap < thresholdScore) {
+            throw new IllegalArgumentException(
+                    "max_score (" + maxScoreCap + ") cannot be smaller than threshold_score (" + thresholdScore + ")");
+        }
 
         LinkedHashMap<String, Integer> idToIndex = new LinkedHashMap<>();
         List<RawEdge> rawEdges = new ArrayList<>();
-        double maxScore = 0.0;
+        double observedMaxScore = 0.0;
 
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(new FileInputStream(inputFile), StandardCharsets.UTF_8))) {
             String line;
             int lineNum = 0;
+            boolean checkedFirstContentLine = false;
             while ((line = reader.readLine()) != null) {
                 lineNum++;
                 String trimmed = line.trim();
@@ -126,20 +193,29 @@ public final class BitscoreAndDescriptionIO {
                             lineNum);
                 }
 
+                boolean isFirstContentLine = !checkedFirstContentLine;
+                checkedFirstContentLine = true;
+
                 String id1 = stripLeadingChevron(parts[0].trim());
                 String id2 = stripLeadingChevron(parts[1].trim());
                 String scoreStr = parts[2].trim();
-                if (id1.isEmpty() || id2.isEmpty()) {
-                    throw new ParseException("Empty sequence identifier on line " + lineNum, lineNum);
-                }
 
                 double score;
                 try {
                     score = Double.parseDouble(scoreStr);
                 } catch (NumberFormatException e) {
+                    if (isFirstContentLine) {
+                        continue;
+                    }
                     throw new ParseException("Unable to parse numeric score from '" + scoreStr + "'", lineNum);
                 }
+                if (id1.isEmpty() || id2.isEmpty()) {
+                    throw new ParseException("Empty sequence identifier on line " + lineNum, lineNum);
+                }
                 if (Double.isNaN(score) || Double.isInfinite(score) || score < 0.0) {
+                    if (isFirstContentLine && Double.isNaN(score)) {
+                        continue;
+                    }
                     throw new ParseException(
                             "Score must be a finite number >= 0 (got " + scoreStr + ")", lineNum);
                 }
@@ -149,11 +225,17 @@ public final class BitscoreAndDescriptionIO {
                 if (qIdx == hIdx || score == 0.0) {
                     continue;
                 }
-                if (score > maxScore) {
-                    maxScore = score;
+                double cappedScore = (maxScoreCap > 0.0) ? Math.min(score, maxScoreCap) : score;
+                if (cappedScore > observedMaxScore) {
+                    observedMaxScore = cappedScore;
                 }
-                rawEdges.add(new RawEdge(qIdx, hIdx, score));
+                rawEdges.add(new RawEdge(qIdx, hIdx, cappedScore));
             }
+        }
+
+        double effectiveMaxScore = (maxScoreCap > 0.0) ? maxScoreCap : observedMaxScore;
+        if (thresholdScore > 0.0 && effectiveMaxScore < thresholdScore) {
+            effectiveMaxScore = thresholdScore;
         }
 
         int seqCount = idToIndex.size();
@@ -169,13 +251,21 @@ public final class BitscoreAndDescriptionIO {
             idx++;
         }
 
-        boolean scaled = maxScore > DIRECT_BITSCORE_MAX;
-        double scale = scaled ? (TARGET_MAX_NEG_LOG10 / maxScore) : (Math.log10(2.0));
+        boolean scaled = (thresholdScore > 0.0) || (effectiveMaxScore > DIRECT_BITSCORE_MAX);
+        double scale;
+        if (thresholdScore > 0.0) {
+            scale = (effectiveMaxScore > thresholdScore)
+                    ? ((TARGET_MAX_NEG_LOG10 - THRESHOLD_NEG_LOG10) / (effectiveMaxScore - thresholdScore))
+                    : 0.0;
+        } else {
+            scale = scaled ? (TARGET_MAX_NEG_LOG10 / effectiveMaxScore) : Math.log10(2.0);
+        }
         double minSyntheticE = 1.0;
 
         LinkedHashMap<Long, MinimalHsp> hspMap = new LinkedHashMap<>(Math.max(16, rawEdges.size()));
         for (RawEdge edge : rawEdges) {
-            double syntheticE = convertScoreToSyntheticEvalue(edge.score, maxScore);
+            double syntheticE = convertScoreToSyntheticEvalue(
+                    edge.score, effectiveMaxScore, maxScoreCap, thresholdScore);
             if (maxEval >= 0.0 && syntheticE > maxEval) {
                 continue;
             }
@@ -193,7 +283,8 @@ public final class BitscoreAndDescriptionIO {
 
         MinimalHsp[] blasthits = hspMap.values().toArray(new MinimalHsp[0]);
         return new BitscoreImportResult(
-                sequences, sequenceNames, nameMapping, blasthits, maxScore, minSyntheticE, scaled, scale);
+                sequences, sequenceNames, nameMapping, blasthits, effectiveMaxScore, minSyntheticE, scaled, scale,
+                maxScoreCap, thresholdScore);
     }
 
     /**

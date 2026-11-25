@@ -233,4 +233,123 @@ public class BitscoreAndDescriptionIOTest {
         assertEquals(loaded.blasthits.length, updated.blasthits.length);
         assertTrue(Arrays.stream(updated.blasthits).allMatch(h -> h.val.length > 0));
     }
+
+    @Test
+    public void convertScoreWithMaxAndThresholdScoresMapsLinearlyBelowThresholdAndCapsAboveMax() {
+        double maxCap = 100.0;
+        double threshold = 20.0;
+
+        // At and below threshold_score: linear in [0.001 .. 0.1]
+        assertEquals(0.1,
+                BitscoreAndDescriptionIO.convertScoreToSyntheticEvalue(0.0, maxCap, maxCap, threshold), 1e-12);
+        assertEquals(0.0505,
+                BitscoreAndDescriptionIO.convertScoreToSyntheticEvalue(10.0, maxCap, maxCap, threshold), 1e-12);
+        assertEquals(0.001,
+                BitscoreAndDescriptionIO.convertScoreToSyntheticEvalue(20.0, maxCap, maxCap, threshold), 1e-12);
+
+        // Above threshold_score: log-linear down to 1e-300 at max_score
+        double midAbove = BitscoreAndDescriptionIO.convertScoreToSyntheticEvalue(60.0, maxCap, maxCap, threshold);
+        assertEquals(Math.pow(10.0, -151.5), midAbove, 1e-156);
+        assertTrue(midAbove < 0.001);
+
+        double atMax = BitscoreAndDescriptionIO.convertScoreToSyntheticEvalue(100.0, maxCap, maxCap, threshold);
+        double aboveMax = BitscoreAndDescriptionIO.convertScoreToSyntheticEvalue(450.0, maxCap, maxCap, threshold);
+        assertEquals(1e-300, atMax, 1e-305);
+        assertEquals(atMax, aboveMax, 0.0, "Scores above max_score must clamp cleanly to max_score");
+
+        // max_score-only capping (no threshold_score) preserves default 2^-score formula up to max_score
+        double cappedNoThreshold = BitscoreAndDescriptionIO.convertScoreToSyntheticEvalue(300.0, 50.0, 50.0, -1.0);
+        assertEquals(Math.pow(2.0, -50.0), cappedNoThreshold, 1e-20);
+    }
+
+    @Test
+    public void loadBitscoresSkipsNonNumericHeaderLineAndValidatesSubsequentRows(@TempDir Path tempDir)
+            throws Exception {
+        Path withHeader = tempDir.resolve("with_header.tsv");
+        Files.writeString(withHeader,
+                "query_id\ttarget_id\thhsearch_score\n"
+                        + "A\tB\t30.0\n"
+                        + "B\tA\t10.0\n",
+                StandardCharsets.UTF_8);
+
+        BitscoreAndDescriptionIO.BitscoreImportResult result = BitscoreAndDescriptionIO
+                .loadBitscores(withHeader.toFile(), 10.0, 100.0, 20.0);
+        assertArrayEquals(new String[] { "A", "B" }, result.sequenceNames);
+        assertEquals(2, result.blasthits.length);
+        assertEquals(Math.pow(10.0, -((3.0) + 297.0 * (10.0 / 80.0))), result.blasthits[0].val[0], 1e-44);
+        assertEquals(0.0505, result.blasthits[1].val[0], 1e-9);
+
+        Path badSecondLine = tempDir.resolve("bad_row2.tsv");
+        Files.writeString(badSecondLine,
+                "id1\tid2\tscore\n"
+                        + "A\tB\tnot_a_number\n",
+                StandardCharsets.UTF_8);
+        assertThrows(java.text.ParseException.class,
+                () -> BitscoreAndDescriptionIO.loadBitscores(badSecondLine.toFile(), 10.0));
+    }
+
+    @Test
+    public void cliParsingValidatesMaxScoreAndThresholdScore() {
+        Main.resetDefaults();
+        assertTrue(Main.parse_arguments(new String[] {
+                "-infile_bitscores", "scores.tsv",
+                "-max_score", "120.5",
+                "-threshold_score", "15.0"
+        }));
+        assertEquals(120.5, Main.maxBitscore, 1e-9);
+        assertEquals(15.0, Main.thresholdBitscore, 1e-9);
+
+        Main.resetDefaults();
+        assertTrue(Main.parse_arguments(new String[] { "-maxscore", "80", "-thresholdscore", "10" }));
+        assertEquals(80.0, Main.maxBitscore, 1e-9);
+        assertEquals(10.0, Main.thresholdBitscore, 1e-9);
+
+        Main.resetDefaults();
+        assertFalse(Main.parse_arguments(new String[] { "-max_score", "0" }));
+        Main.resetDefaults();
+        assertFalse(Main.parse_arguments(new String[] { "-threshold_score", "-5" }));
+        Main.resetDefaults();
+        assertFalse(Main.parse_arguments(new String[] { "-max_score", "10", "-threshold_score", "20" }),
+                "-max_score < -threshold_score should be rejected");
+
+        String help = Main.buildUsageHelpText();
+        assertTrue(help.contains("-max_score"));
+        assertTrue(help.contains("-threshold_score"));
+    }
+
+    @Test
+    public void headlessBitscoresWithHeaderMaxScoreAndThresholdScoreEndToEnd(@TempDir Path tempDir)
+            throws Exception {
+        Path scoresFile = tempDir.resolve("anchored_scores.tsv");
+        Files.writeString(scoresFile,
+                "seq1\tseq2\thhsearch_score\n"
+                        + "S1\tS2\t2.0\n"
+                        + "S2\tS3\t20.0\n"
+                        + "S3\tS4\t100.0\n"
+                        + "S4\tS1\t500.0\n",
+                StandardCharsets.UTF_8);
+
+        Path outClans = tempDir.resolve("anchored_out.clans");
+
+        Main.resetDefaults();
+        Main.main(new String[] {
+                "-infile_bitscores", scoresFile.toAbsolutePath().toString(),
+                "-max_score", "100",
+                "-threshold_score", "20",
+                "-nographics", "T",
+                "-rounds", "2",
+                "-saveto", outClans.toAbsolutePath().toString()
+        });
+        assertTrue(Files.exists(outClans));
+
+        ClusterDataLoadHelper loaded = ClusterData.load_run_from_file(outClans.toFile());
+        assertEquals(4, loaded.inaln.length, "Header row must not be registered as sequences");
+        assertArrayEquals(new String[] { "S1", "S2", "S3", "S4" },
+                Arrays.stream(loaded.inaln).map(s -> s.name).toArray(String[]::new));
+        assertEquals(4, loaded.blasthits.length, "Weak edge score=2.0 should remain retained (E=0.0901 <= 0.1)");
+        assertEquals(0.0901, loaded.blasthits[0].val[0], 1e-6);
+        assertEquals(0.001, loaded.blasthits[1].val[0], 1e-9);
+        assertEquals(loaded.blasthits[2].val[0], loaded.blasthits[3].val[0], 0.0,
+                "Score 500 above -max_score 100 should clamp to same synthetic E-value as score 100");
+    }
 }
