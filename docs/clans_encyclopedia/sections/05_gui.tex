@@ -102,6 +102,7 @@ Unlike raw screen capture, \code{Generate image...} renders publication-ready ve
     \item \ui{Optimize only selected sequences} / \ui{Cluster in 2D}: Freezes unselected anchor nodes while moving new additions, or projects dynamics strictly onto the $XY$ plane ($z=0$) prior to 2D figure export.
     \item \ui{setup autosaving} / \ui{activate message overlay (default: ON)}: Configures background snapshot timers and corner status overlays.
     \item \ui{Only draw every Nth round (speedup)} (\textbf{default: \code{100} iterations}, modernized from \code{1}): Skips intermediate Swing repaints while the Fruchterman--Reingold engine runs at full speed between view updates, paired with remote X11 frame pacing.
+    \item \ui{Use CUDA GPU acceleration}: Live checkbox switching between the multi-threaded CPU engine and the bundled NVIDIA CUDA backend (\code{libclans\_cuda.so} on Linux / \code{clans\_cuda.dll} on Windows). Safely pauses any active iteration batch before transferring coordinates and momentum, frees VRAM when switching back to CPU, and warns if no compatible GPU is detected.
 \end{itemize}
 
 \subsubsection{Draw Menu — Visual Encoding, Edge Color Scaling Schemes, Opacity \& Rotation LOD}

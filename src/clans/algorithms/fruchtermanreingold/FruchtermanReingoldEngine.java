@@ -82,6 +82,19 @@ public final class FruchtermanReingoldEngine {
         return ov != null ? ov.booleanValue() : useGpuDefault;
     }
 
+    /**
+     * Releases any native CUDA context / VRAM buffers held by this engine instance.
+     */
+    public synchronized void releaseGpuResources() {
+        if (cudaContext != null) {
+            try {
+                cudaContext.close();
+            } catch (Exception ignored) {
+            }
+            cudaContext = null;
+        }
+    }
+
     private static final ConcurrentHashMap<Integer, PersistentPool> POOLS = new ConcurrentHashMap<>();
 
     private static PersistentPool getPool(int cpu) {

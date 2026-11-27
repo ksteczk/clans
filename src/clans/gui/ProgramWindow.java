@@ -14,6 +14,8 @@ import clans.UnusedWeirdClassPreviouslyCalledSelectclass;
 import clans.algorithms.ClusterDetection;
 import clans.algorithms.ClusterDetectionBootstrapping;
 import clans.algorithms.fruchtermanreingold.ClusterMethods;
+import clans.algorithms.fruchtermanreingold.CudaFruchtermanReingold;
+import clans.algorithms.fruchtermanreingold.FruchtermanReingoldEngine;
 import clans.algorithms.fruchtermanreingold.IterationHost;
 import clans.algorithms.fruchtermanreingold.IterationsComputerThread;
 import clans.io.BitscoreAndDescriptionIO;
@@ -362,6 +364,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 		messageOverlayActiveCheckbox = new javax.swing.JCheckBoxMenuItem();
 		autosaveSetup = new javax.swing.JMenuItem();
 		skipdrawingrounds = new javax.swing.JMenuItem();
+		useGpuCheckboxMenuItem = new javax.swing.JCheckBoxMenuItem();
 		menu_draw = new javax.swing.JMenu();
 		changefontmenuitem = new javax.swing.JMenuItem();
 		getdotsizemenuitem = new javax.swing.JMenuItem();
@@ -831,6 +834,18 @@ public class ProgramWindow extends javax.swing.JFrame {
 			}
 		});
 		menu_misc.add(skipdrawingrounds);
+
+		useGpuCheckboxMenuItem.setText("Use CUDA GPU acceleration");
+		useGpuCheckboxMenuItem.setToolTipText("Switch layout engine between multi-threaded CPU and NVIDIA CUDA GPU");
+		useGpuCheckboxMenuItem.setSelected(data != null && data.frEngine != null
+				? data.frEngine.isUseGpu()
+				: FruchtermanReingoldEngine.useGpuDefault);
+		useGpuCheckboxMenuItem.addActionListener(new java.awt.event.ActionListener() {
+			public void actionPerformed(java.awt.event.ActionEvent evt) {
+				toggleGpuAcceleration();
+			}
+		});
+		menu_misc.add(useGpuCheckboxMenuItem);
 
 		jMenuBar1.add(menu_misc);
 
@@ -2137,6 +2152,41 @@ public class ProgramWindow extends javax.swing.JFrame {
 		}
 		
 		draw_area.repaint();
+	}
+
+	/**
+	 * Switches the Fruchterman-Reingold layout engine between CPU and CUDA GPU, safely pausing any active
+	 * run before updating the backend so coordinates and momentum transfer seamlessly.
+	 */
+	private void toggleGpuAcceleration() {
+		boolean wantGpu = useGpuCheckboxMenuItem.isSelected();
+		boolean restartComputation = stopComputation(true);
+		synchronized (dataLock) {
+			if (data.frEngine == null) {
+				data.frEngine = new FruchtermanReingoldEngine();
+			}
+			if (wantGpu) {
+				if (!CudaFruchtermanReingold.isAvailable()) {
+					useGpuCheckboxMenuItem.setSelected(false);
+					data.frEngine.setUseGpu(false);
+					JOptionPane.showMessageDialog(this,
+							"CUDA GPU acceleration is not available:\n"
+									+ CudaFruchtermanReingold.getDiagnosticMessage(),
+							"GPU Acceleration", JOptionPane.WARNING_MESSAGE);
+				} else {
+					data.frEngine.setUseGpu(true);
+					String dev = CudaFruchtermanReingold.getDeviceName();
+					useGpuCheckboxMenuItem.setToolTipText("Using CUDA GPU: " + (dev != null ? dev : "ready"));
+				}
+			} else {
+				data.frEngine.setUseGpu(false);
+				data.frEngine.releaseGpuResources();
+				useGpuCheckboxMenuItem.setToolTipText("Using multi-threaded CPU engine (" + data.cpu + " threads)");
+			}
+		}
+		if (restartComputation) {
+			startComputation();
+		}
 	}
 
 	/**
@@ -3700,6 +3750,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 	private javax.swing.JMenuItem affymenuitem;
 	javax.swing.JCheckBoxMenuItem antialiasingcheckboxmenuitem;
 	private javax.swing.JCheckBoxMenuItem attvalcompcheckbox;
+	private javax.swing.JCheckBoxMenuItem useGpuCheckboxMenuItem;
 	private javax.swing.JMenuItem centermenuitem;
 	private javax.swing.JMenuItem changebgcolormenuitem;
 	private javax.swing.JMenuItem changeblastcolor;
