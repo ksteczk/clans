@@ -1459,13 +1459,33 @@ public final class FruchtermanReingoldEngine {
             int spin = 0;
             while (remaining.get() > 0) {
                 if (spin < 65536) {
-                    Thread.onSpinWait();
+                    onSpinWaitHint();
                     spin++;
                 } else {
                     LockSupport.park();
                 }
             }
             this.currentTask = null;
+        }
+
+        private static final java.lang.invoke.MethodHandle ON_SPIN_WAIT = resolveOnSpinWait();
+
+        private static java.lang.invoke.MethodHandle resolveOnSpinWait() {
+            try {
+                return java.lang.invoke.MethodHandles.publicLookup().findStatic(
+                        Thread.class, "onSpinWait", java.lang.invoke.MethodType.methodType(void.class));
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+
+        private static void onSpinWaitHint() {
+            if (ON_SPIN_WAIT != null) {
+                try {
+                    ON_SPIN_WAIT.invokeExact();
+                } catch (Throwable ignored) {
+                }
+            }
         }
 
         void shutdown() {
@@ -1493,7 +1513,7 @@ public final class FruchtermanReingoldEngine {
                     int spin = 0;
                     while (epoch == seenEpoch && !shutdown) {
                         if (spin < 65536) {
-                            Thread.onSpinWait();
+                            onSpinWaitHint();
                             spin++;
                         } else {
                             parked = true;

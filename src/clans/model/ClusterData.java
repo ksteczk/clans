@@ -556,10 +556,10 @@ public class ClusterData {
 		nodesdmp_file    = loaded_data.nodesdmp_file;
 
 		// Preserve any CLI-specified or modern default blastpath/formatdbpath unless unset
-		if ((blastpath == null || blastpath.isBlank()) && loaded_data.blastpath != null) {
+		if ((blastpath == null || blastpath.trim().isEmpty()) && loaded_data.blastpath != null) {
 			blastpath = loaded_data.blastpath;
 		}
-		if ((formatdbpath == null || formatdbpath.isBlank()) && loaded_data.formatdbpath != null) {
+		if ((formatdbpath == null || formatdbpath.trim().isEmpty()) && loaded_data.formatdbpath != null) {
 			formatdbpath = loaded_data.formatdbpath;
 		}
 

@@ -54,10 +54,14 @@ public final class BlastTempFiles {
      * Returns a run-unique prefix for transient BLAST database, query, and XML output files.
      */
     public static String newRunPrefix() {
-        long pid;
+        long pid = 0L;
         try {
-            pid = ProcessHandle.current().pid();
-        } catch (UnsupportedOperationException e) {
+            String runtimeName = java.lang.management.ManagementFactory.getRuntimeMXBean().getName();
+            int atIdx = runtimeName.indexOf('@');
+            if (atIdx > 0) {
+                pid = Long.parseLong(runtimeName.substring(0, atIdx));
+            }
+        } catch (RuntimeException ignored) {
             pid = 0L;
         }
         return ".clanstmp_" + pid + "_" + System.currentTimeMillis() + "_" + RUN_SEQUENCE.incrementAndGet();

@@ -2,7 +2,6 @@ package clans.algorithms.fruchtermanreingold;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.ref.Cleaner;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -16,8 +15,6 @@ import clans.model.proteins.MinimalAttractionValue;
  */
 public final class CudaFruchtermanReingold implements AutoCloseable {
 
-    private static final Cleaner CLEANER = Cleaner.create();
-
     private static volatile boolean initialized = false;
     private static volatile boolean libraryLoaded = false;
     private static volatile boolean gpuAvailable = false;
@@ -27,7 +24,6 @@ public final class CudaFruchtermanReingold implements AutoCloseable {
     private static final Object INIT_LOCK = new Object();
 
     private final NativeState nativeState;
-    private final Cleaner.Cleanable cleanable;
 
     // Topology / weight cache identity so static CSR stays resident in VRAM across rounds/batches
     private MinimalAttractionValue[] uploadedEdgeRef = null;
@@ -58,7 +54,6 @@ public final class CudaFruchtermanReingold implements AutoCloseable {
 
     private CudaFruchtermanReingold(long handle) {
         this.nativeState = new NativeState(handle);
-        this.cleanable = CLEANER.register(this, nativeState);
     }
 
     private static void ensureInitialized() {
@@ -80,7 +75,7 @@ public final class CudaFruchtermanReingold implements AutoCloseable {
             libraryLoaded = true;
             try {
                 String name = nativeGetDeviceName();
-                if (name == null || name.isBlank()) {
+                if (name == null || name.trim().isEmpty()) {
                     gpuAvailable = false;
                     diagnosticMessage = "libclans_cuda loaded, but no CUDA-capable NVIDIA GPU was detected";
                 } else {
@@ -227,7 +222,17 @@ public final class CudaFruchtermanReingold implements AutoCloseable {
 
     @Override
     public void close() {
-        cleanable.clean();
+        nativeState.run();
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    protected void finalize() throws Throwable {
+        try {
+            close();
+        } finally {
+            super.finalize();
+        }
     }
 
     private static native String nativeGetDeviceName();

@@ -544,7 +544,7 @@ public class ClusterDataLoadHelper {
                 return false;
             }
             try {
-                mypos = Integer.parseInt(inline, tokBounds[0], tokBounds[1], 10);
+                mypos = parseIntRange(inline, tokBounds[0], tokBounds[1]);
                 posarr[mypos][0] = Float.parseFloat(inline.substring(tokBounds[2], tokBounds[3]));
                 posarr[mypos][1] = Float.parseFloat(inline.substring(tokBounds[4], tokBounds[5]));
                 posarr[mypos][2] = Float.parseFloat(inline.substring(tokBounds[6], tokBounds[7]));
@@ -668,8 +668,8 @@ public class ClusterDataLoadHelper {
             }
             
             try {
-                int myi = Integer.parseInt(inline, leftBounds[0], leftBounds[1], 10);
-                int myj = Integer.parseInt(inline, leftBounds[2], leftBounds[3], 10);
+                int myi = parseIntRange(inline, leftBounds[0], leftBounds[1]);
+                int myj = parseIntRange(inline, leftBounds[2], leftBounds[3]);
 
                 if (myi == myj) { // Connections to itself are useless
                     continue;
@@ -925,5 +925,38 @@ public class ClusterDataLoadHelper {
         }
         
         return true;		
-	}	
+	}
+
+    private static int parseIntRange(String s, int start, int end) {
+        if (start >= end) {
+            throw new NumberFormatException("Empty int token");
+        }
+        boolean negative = false;
+        int i = start;
+        char first = s.charAt(i);
+        if (first == '-') {
+            negative = true;
+            i++;
+        } else if (first == '+') {
+            i++;
+        }
+        if (i >= end) {
+            throw new NumberFormatException(s.substring(start, end));
+        }
+        int limit = negative ? Integer.MIN_VALUE : -Integer.MAX_VALUE;
+        int multmin = limit / 10;
+        int result = 0;
+        while (i < end) {
+            int digit = Character.digit(s.charAt(i++), 10);
+            if (digit < 0 || result < multmin) {
+                throw new NumberFormatException(s.substring(start, end));
+            }
+            result *= 10;
+            if (result < limit + digit) {
+                throw new NumberFormatException(s.substring(start, end));
+            }
+            result -= digit;
+        }
+        return negative ? result : -result;
+    }
 }

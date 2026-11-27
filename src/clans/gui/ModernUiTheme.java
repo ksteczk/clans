@@ -222,7 +222,8 @@ public final class ModernUiTheme {
             Color pressedBg,
             Color fgColor) {
         if (materialActive && button instanceof JButton) {
-            if (button.getUI() instanceof SolidStateButtonUI solidUi) {
+            if (button.getUI() instanceof SolidStateButtonUI) {
+                SolidStateButtonUI solidUi = (SolidStateButtonUI) button.getUI();
                 solidUi.setColors(baseBg, hoverBg, pressedBg, fgColor);
             } else {
                 button.setUI(new SolidStateButtonUI(baseBg, hoverBg, pressedBg, fgColor));
@@ -273,7 +274,8 @@ public final class ModernUiTheme {
             this.defaultForeground = fgColor;
             this.disabledBackground = DISABLED_BG;
             this.disabledForeground = DISABLED_FG;
-            if (c instanceof AbstractButton btn) {
+            if (c instanceof AbstractButton) {
+                AbstractButton btn = (AbstractButton) c;
                 btn.setRolloverEnabled(true);
                 btn.setOpaque(false);
                 btn.setContentAreaFilled(true);
@@ -287,10 +289,15 @@ public final class ModernUiTheme {
                 Color fill;
                 if (!c.isEnabled()) {
                     fill = DISABLED_BG;
-                } else if (c instanceof AbstractButton btn && btn.getModel().isPressed()) {
-                    fill = pressedBg;
-                } else if (c instanceof AbstractButton btn && btn.getModel().isRollover()) {
-                    fill = hoverBg;
+                } else if (c instanceof AbstractButton) {
+                    AbstractButton btn = (AbstractButton) c;
+                    if (btn.getModel().isPressed()) {
+                        fill = pressedBg;
+                    } else if (btn.getModel().isRollover()) {
+                        fill = hoverBg;
+                    } else {
+                        fill = baseBg;
+                    }
                 } else {
                     fill = baseBg;
                 }
