@@ -229,6 +229,9 @@ public final class ConnectionRenderStyle {
             for (int j = bucket.length - 2; j >= 0; j -= 2) {
                 int u = bucket[j];
                 int v = bucket[j + 1];
+                if (u < 0 || u >= drawArr.length || v < 0 || v >= drawArr.length) {
+                    continue;
+                }
                 int x0 = drawArr[u][0] + offsetX;
                 int y0 = drawArr[u][1] + offsetY;
                 int x1 = drawArr[v][0] + offsetX;

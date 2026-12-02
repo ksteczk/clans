@@ -339,4 +339,36 @@ public class AuditFixesAndOptimizationTest {
         assertFalse(data.complexatt);
         assertTrue(data.attvalsimple, "attvalsimple must be synced to !complexatt when loading a .clans file");
     }
+
+    @Test
+    public void testSelectedSubsetRemapsHspAndAttractionIndicesToNewRange() {
+        int[] selected = new int[] { 5, 9, 12 };
+        MinimalHsp[] hsps = new MinimalHsp[] {
+                new MinimalHsp(0, 5, 1e-10),
+                new MinimalHsp(5, 12, 1e-20),
+                new MinimalHsp(12, 9, 1e-30),
+                new MinimalHsp(9, 14, 1e-15)
+        };
+        MinimalHsp[] subsetHsps = clans.model.SelectedSubsetHandling.get_blasthits(hsps, selected);
+        assertEquals(2, subsetHsps.length);
+        assertEquals(0, subsetHsps[0].query);
+        assertEquals(2, subsetHsps[0].hit);
+        assertEquals(2, subsetHsps[1].query);
+        assertEquals(1, subsetHsps[1].hit);
+        // Verify original parent HSP objects were not mutated
+        assertEquals(5, hsps[1].query);
+        assertEquals(12, hsps[1].hit);
+
+        MinimalAttractionValue[] atts = new MinimalAttractionValue[] {
+                new MinimalAttractionValue(1, 5, 0.5f),
+                new MinimalAttractionValue(5, 9, 0.8f),
+                new MinimalAttractionValue(9, 12, 0.9f)
+        };
+        MinimalAttractionValue[] subsetAtts = clans.model.SelectedSubsetHandling.get_myattvals(atts, selected);
+        assertEquals(2, subsetAtts.length);
+        assertEquals(0, subsetAtts[0].query);
+        assertEquals(1, subsetAtts[0].hit);
+        assertEquals(1, subsetAtts[1].query);
+        assertEquals(2, subsetAtts[1].hit);
+    }
 }

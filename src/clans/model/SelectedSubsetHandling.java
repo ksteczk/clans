@@ -10,54 +10,50 @@ public class SelectedSubsetHandling {
 
 	public static MinimalHsp[] get_blasthits(MinimalHsp[] blasthits,
 			int[] selectednames) {
-		// convert the old sequence numbering to the new and remove all
-		// non-relevant blast hsp's
-		Vector<MinimalHsp> tmpvec = new Vector<MinimalHsp>();
-		HashSet<Integer> tmphash = new HashSet<Integer>(
-				(int) (selectednames.length / 0.8) + 1, 0.8f);
+		if (blasthits == null || selectednames == null || selectednames.length == 0) {
+			return new MinimalHsp[0];
+		}
+		// Convert old sequence indices to new [0..selectednames.length-1] and drop edges outside the subset
+		ArrayList<MinimalHsp> tmpvec = new ArrayList<MinimalHsp>();
+		HashMap<Integer, Integer> oldToNew = new HashMap<Integer, Integer>(
+				(int) (selectednames.length / 0.75f) + 1, 0.75f);
 
 		for (int i = 0; i < selectednames.length; i++) {
-			tmphash.add(selectednames[i]);
+			oldToNew.put(selectednames[i], i);
 		}
 
 		for (int i = 0; i < blasthits.length; i++) {
-			int qnum = blasthits[i].query;
-			int hnum = blasthits[i].hit;
-			if (tmphash.contains(qnum) && tmphash.contains(hnum)) {
-				// Must this be copied?
-				tmpvec.addElement(new MinimalHsp(blasthits[i].query,
-						blasthits[i].hit, blasthits[i].val));
+			Integer newQ = oldToNew.get(blasthits[i].query);
+			Integer newH = oldToNew.get(blasthits[i].hit);
+			if (newQ != null && newH != null) {
+				tmpvec.add(new MinimalHsp(newQ.intValue(), newH.intValue(), blasthits[i].val));
 			}
 		}
 
-		MinimalHsp[] retarr = new MinimalHsp[tmpvec.size()];
-		tmpvec.copyInto(retarr);
-		return retarr;
+		return tmpvec.toArray(new MinimalHsp[0]);
 	}
 
 	public static MinimalAttractionValue[] get_myattvals(MinimalAttractionValue[] myattvals,
 			int[] selectednames) {
-		// convert the old sequence numbering to the new and remove all
-		// non-relevant attvals
-		Vector<MinimalAttractionValue> tmpvec = new Vector<MinimalAttractionValue>();
-		HashSet<Integer> tmphash = new HashSet<Integer>(
-				(int) (selectednames.length / 0.8) + 1, 0.8f);
+		if (myattvals == null || selectednames == null || selectednames.length == 0) {
+			return new MinimalAttractionValue[0];
+		}
+		// Convert old sequence indices to new [0..selectednames.length-1] and drop edges outside the subset
+		ArrayList<MinimalAttractionValue> tmpvec = new ArrayList<MinimalAttractionValue>();
+		HashMap<Integer, Integer> oldToNew = new HashMap<Integer, Integer>(
+				(int) (selectednames.length / 0.75f) + 1, 0.75f);
 		for (int i = 0; i < selectednames.length; i++) {
-			tmphash.add(selectednames[i]);
+			oldToNew.put(selectednames[i], i);
 		}
 
 		for (int i = 0; i < myattvals.length; i++) {
-			int qnum = myattvals[i].query;
-			int hnum = myattvals[i].hit;
-			if (tmphash.contains(qnum) && tmphash.contains(hnum)) {
-				// Must this be copied?
-				tmpvec.addElement(new MinimalAttractionValue(myattvals[i].query, myattvals[i].hit,
-						myattvals[i].att));
+			Integer newQ = oldToNew.get(myattvals[i].query);
+			Integer newH = oldToNew.get(myattvals[i].hit);
+			if (newQ != null && newH != null) {
+				tmpvec.add(new MinimalAttractionValue(newQ.intValue(), newH.intValue(), myattvals[i].att));
 			}
 		}
-		MinimalAttractionValue[] retarr = new MinimalAttractionValue[tmpvec.size()];
-		tmpvec.copyInto(retarr);
-		return retarr;
+		return tmpvec.toArray(new MinimalAttractionValue[0]);
 	}
 
 	public static float[][] get_mymovearr(float[][] mymovearr, int[] selectednames) {

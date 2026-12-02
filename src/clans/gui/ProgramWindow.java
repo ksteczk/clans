@@ -2866,66 +2866,69 @@ public class ProgramWindow extends javax.swing.JFrame {
 			data.nameshash.put(data.sequences[data.selectedSequencesIndices[i]].name, new Integer(i));
 		}
 
-		if (data.blasthits != null) {
-			parentblasthits.addElement(data.blasthits);
-			data.blasthits = SelectedSubsetHandling.get_blasthits(data.blasthits, data.selectedSequencesIndices);
-		} else {
-			if (data.orgattvals == null) {
-				data.orgattvals = data.attractionValues;
+		synchronized (dataLock) {
+			if (data.blasthits != null) {
+				parentblasthits.addElement(data.blasthits);
+				data.blasthits = SelectedSubsetHandling.get_blasthits(data.blasthits, data.selectedSequencesIndices);
+			} else {
+				if (data.orgattvals == null) {
+					data.orgattvals = data.attractionValues;
+				}
+				parent_orgattvals.addElement(data.orgattvals);
+				data.orgattvals = SelectedSubsetHandling.get_myattvals(data.orgattvals, data.selectedSequencesIndices);
+				data.attractionValues = ClusterMethods.filterAttractionValues(data.orgattvals, data.pvalue_threshold);
 			}
-			parent_orgattvals.addElement(data.orgattvals);
-			data.orgattvals = SelectedSubsetHandling.get_myattvals(data.orgattvals, data.selectedSequencesIndices);
-			data.compute_attraction_values();
-		}
 
-		parentmovearr.addElement(data.movements);
-		data.movements = SelectedSubsetHandling.get_mymovearr(data.movements, data.selectedSequencesIndices);
-		if (data.movements.length > 0) {
-			data.movementsLastIteration = new float[data.movements.length][data.movements[0].length];
-		}
+			parentmovearr.addElement(data.movements);
+			data.movements = SelectedSubsetHandling.get_mymovearr(data.movements, data.selectedSequencesIndices);
+			if (data.movements.length > 0) {
+				data.movementsLastIteration = new float[data.movements.length][data.movements[0].length];
+			} else {
+				data.movementsLastIteration = new float[0][ClusterData.dimensions];
+			}
 
-		parentposarr.addElement(data.positions);
-		data.positions = SelectedSubsetHandling.get_myposarr(data.positions, data.selectedSequencesIndices);
-		parentaln.addElement(data.sequences);
-		data.sequences = SelectedSubsetHandling.get_sequences(data.sequences, data.selectedSequencesIndices);
-		parentnamearr.addElement(data.sequence_names);
-		data.sequence_names = SelectedSubsetHandling.get_namearr(data.sequence_names, data.selectedSequencesIndices);
-		data.selectedSequencesIndices = new int[0];
-		if (data.blasthits != null) {
-			synchronized (data.attractionValues) {
+			parentposarr.addElement(data.positions);
+			data.positions = SelectedSubsetHandling.get_myposarr(data.positions, data.selectedSequencesIndices);
+			parentaln.addElement(data.sequences);
+			data.sequences = SelectedSubsetHandling.get_sequences(data.sequences, data.selectedSequencesIndices);
+			parentnamearr.addElement(data.sequence_names);
+			data.sequence_names = SelectedSubsetHandling.get_namearr(data.sequence_names, data.selectedSequencesIndices);
+			data.selectedSequencesIndices = new int[0];
+			data.selectedSequencesIndicesStableCopy = new int[0];
+			if (data.blasthits != null) {
 				data.compute_attraction_values();
 			}
-		}
 
-		// fix the sequence ids stored in groups
-		SequenceGroup current_seqgroup;
-		Vector<Integer> keep_group_sequences;
-		for (int i = 0; i < data.seqgroupsvec.size(); i++) {
-			current_seqgroup = data.seqgroupsvec.elementAt(i);
+			// fix the sequence ids stored in groups
+			SequenceGroup current_seqgroup;
+			Vector<Integer> keep_group_sequences;
+			for (int i = 0; i < data.seqgroupsvec.size(); i++) {
+				current_seqgroup = data.seqgroupsvec.elementAt(i);
 
-			// collect and fix the sequence ids to keep for this group
-			keep_group_sequences = new Vector<Integer>();
-			for (int j = 0; j < current_seqgroup.sequences.length; j++) {
-				if (keep_mask[current_seqgroup.sequences[j]]) {
-					keep_group_sequences.add(current_seqgroup.sequences[j]
-							- sequence_index_shift[current_seqgroup.sequences[j]]);
+				// collect and fix the sequence ids to keep for this group
+				keep_group_sequences = new Vector<Integer>();
+				for (int j = 0; j < current_seqgroup.sequences.length; j++) {
+					if (keep_mask[current_seqgroup.sequences[j]]) {
+						keep_group_sequences.add(current_seqgroup.sequences[j]
+								- sequence_index_shift[current_seqgroup.sequences[j]]);
+					}
 				}
+
+				// copy the ids over to the seqgroup
+				current_seqgroup.sequences = new int[keep_group_sequences.size()];
+				for (int j = 0; j < keep_group_sequences.size(); j++) {
+					current_seqgroup.sequences[j] = keep_group_sequences.elementAt(j);
+				}
+
 			}
 
-			// copy the ids over to the seqgroup
-			current_seqgroup.sequences = new int[keep_group_sequences.size()];
-			for (int j = 0; j < keep_group_sequences.size(); j++) {
-				current_seqgroup.sequences[j] = keep_group_sequences.elementAt(j);
-			}
-
+			data.elements = data.sequence_names.length;
+			data.posarr = data.positions;
+			data.posarrtmp = new float[data.elements][ClusterData.dimensions];
+			data.drawarrtmp = new int[data.elements][ClusterData.dimensions];
+			recomputeNormalizedSequenceLengths();
+			data.resetDrawOrder();
 		}
-
-		data.elements = data.sequence_names.length;
-		data.posarr = data.positions;
-		data.posarrtmp = new float[data.elements][ClusterData.dimensions];
-		data.drawarrtmp = new int[data.elements][ClusterData.dimensions];
-
-		data.resetDrawOrder();
 		draw_area.repaint();
 	}
 
@@ -3043,50 +3046,54 @@ public class ProgramWindow extends javax.swing.JFrame {
 			getparentmenuitem.setEnabled(false);
 		}
 		getparentmenuitem.setText("use parent group (" + level + ")");
-		if (data.blasthits != null) {
-			data.blasthits = (MinimalHsp[]) parentblasthits.elementAt(level);
-			parentblasthits.removeElementAt(level);
-		} else {
-			data.orgattvals = (MinimalAttractionValue[]) parent_orgattvals.elementAt(level);
-			parentblasthits.removeElementAt(level);
-			data.attractionValues = ClusterMethods.filterAttractionValues(data.orgattvals, data.pvalue_threshold);
-		}
-		data.movements = (float[][]) parentmovearr.elementAt(level);
-		if (data.movements.length > 0) {
-			data.movementsLastIteration = new float[data.movements.length][data.movements[0].length];
-		}
-		parentmovearr.removeElementAt(level);
-		data.positions = (float[][]) parentposarr.elementAt(level);
-		parentposarr.removeElementAt(level);
-		data.sequences = (AminoAcidSequence[]) parentaln.elementAt(level);
-		parentaln.removeElementAt(level);
-		data.sequence_names = (String[]) parentnamearr.elementAt(level);
-		parentnamearr.removeElementAt(level);
-		data.nameshash = parentnameshash.elementAt(level);
-		parentnameshash.removeElementAt(level);
-		data.weights = (float[]) parentweights.elementAt(level);
-		parentweights.removeElementAt(level);
-		data.selectedSequencesIndices = new int[0];
-		data.elements = data.sequence_names.length;
-		if (data.blasthits != null) {
-			synchronized (data.attractionValues) {
+		synchronized (dataLock) {
+			if (data.blasthits != null) {
+				data.blasthits = (MinimalHsp[]) parentblasthits.elementAt(level);
+				parentblasthits.removeElementAt(level);
+			} else {
+				data.orgattvals = (MinimalAttractionValue[]) parent_orgattvals.elementAt(level);
+				parent_orgattvals.removeElementAt(level);
+				data.attractionValues = ClusterMethods.filterAttractionValues(data.orgattvals, data.pvalue_threshold);
+			}
+			data.movements = (float[][]) parentmovearr.elementAt(level);
+			if (data.movements.length > 0) {
+				data.movementsLastIteration = new float[data.movements.length][data.movements[0].length];
+			} else {
+				data.movementsLastIteration = new float[0][ClusterData.dimensions];
+			}
+			parentmovearr.removeElementAt(level);
+			data.positions = (float[][]) parentposarr.elementAt(level);
+			parentposarr.removeElementAt(level);
+			data.sequences = (AminoAcidSequence[]) parentaln.elementAt(level);
+			parentaln.removeElementAt(level);
+			data.sequence_names = (String[]) parentnamearr.elementAt(level);
+			parentnamearr.removeElementAt(level);
+			data.nameshash = parentnameshash.elementAt(level);
+			parentnameshash.removeElementAt(level);
+			data.weights = (float[]) parentweights.elementAt(level);
+			parentweights.removeElementAt(level);
+			data.selectedSequencesIndices = new int[0];
+			data.selectedSequencesIndicesStableCopy = new int[0];
+			data.elements = data.sequence_names.length;
+			if (data.blasthits != null) {
 				data.compute_attraction_values();
 			}
+			if (myseqgroupwindow != null) {
+				myseqgroupwindow.setVisible(false);
+				myseqgroupwindow.dispose();
+			}
+			if (parentseqgroups.size() > level) {
+				data.seqgroupsvec = parentseqgroups.remove(level);
+			}
+			if (mymapfunctiondialog != null) {
+				mymapfunctiondialog.makenameshash();
+			}
+			data.posarr = data.positions;
+			data.posarrtmp = new float[data.elements][ClusterData.dimensions];
+			data.drawarrtmp = new int[data.elements][ClusterData.dimensions];
+			recomputeNormalizedSequenceLengths();
+			data.resetDrawOrder();
 		}
-		if (myseqgroupwindow != null) {
-			myseqgroupwindow.setVisible(false);
-			myseqgroupwindow.dispose();
-		}
-		if (parentseqgroups.size() > level) {
-			data.seqgroupsvec = parentseqgroups.remove(level);
-		}
-		if (mymapfunctiondialog != null) {
-			mymapfunctiondialog.makenameshash();
-		}
-		data.posarr = data.positions;
-		data.posarrtmp = new float[data.elements][ClusterData.dimensions];
-		data.drawarrtmp = new int[data.elements][ClusterData.dimensions];
-		data.resetDrawOrder();
 		draw_area.repaint();
 
 		if (restart_computation) {
@@ -3142,49 +3149,76 @@ public class ProgramWindow extends javax.swing.JFrame {
 		for (int i = 0; i < selectednum; i++) {
 			data.nameshash.put(data.sequences[data.selectedSequencesIndices[i]].name, new Integer(i));
 		}
-		if (data.blasthits != null) {
-			parentblasthits.addElement(data.blasthits);
-			data.blasthits = SelectedSubsetHandling.get_blasthits(data.blasthits, data.selectedSequencesIndices);
-		}
-		parentmovearr.addElement(data.movements);
-		data.movements = SelectedSubsetHandling.get_mymovearr(data.movements, data.selectedSequencesIndices);
-		parentposarr.addElement(data.positions);
-		data.positions = SelectedSubsetHandling.get_myposarr(data.positions, data.selectedSequencesIndices);
-		parentaln.addElement(data.sequences);
-		data.sequences = SelectedSubsetHandling.get_sequences(data.sequences, data.selectedSequencesIndices);
-		parentnamearr.addElement(data.sequence_names);
-		data.sequence_names = SelectedSubsetHandling.get_namearr(data.sequence_names, data.selectedSequencesIndices);
-		parentweights.addElement(data.weights);
-		data.weights = SelectedSubsetHandling.get_weights(data.weights, data.selectedSequencesIndices);
-		data.elements = data.sequence_names.length;
-		if (data.blasthits == null) {
-			if (data.orgattvals == null) {
-				data.orgattvals = data.attractionValues;
+		synchronized (dataLock) {
+			if (data.blasthits != null) {
+				parentblasthits.addElement(data.blasthits);
+				data.blasthits = SelectedSubsetHandling.get_blasthits(data.blasthits, data.selectedSequencesIndices);
 			}
-			parent_orgattvals.addElement(data.orgattvals);
-			data.orgattvals = SelectedSubsetHandling.get_myattvals(data.orgattvals, data.selectedSequencesIndices);
-			data.attractionValues = ClusterMethods.filterAttractionValues(data.orgattvals, data.pvalue_threshold);
-		}
-		parentseqgroups.addElement(data.seqgroupsvec);
-		data.seqgroupsvec = new Vector<SequenceGroup>();
-		data.selectedSequencesIndices = new int[0];
+			parentmovearr.addElement(data.movements);
+			data.movements = SelectedSubsetHandling.get_mymovearr(data.movements, data.selectedSequencesIndices);
+			if (data.movements.length > 0) {
+				data.movementsLastIteration = new float[data.movements.length][data.movements[0].length];
+			} else {
+				data.movementsLastIteration = new float[0][ClusterData.dimensions];
+			}
+			parentposarr.addElement(data.positions);
+			data.positions = SelectedSubsetHandling.get_myposarr(data.positions, data.selectedSequencesIndices);
+			parentaln.addElement(data.sequences);
+			data.sequences = SelectedSubsetHandling.get_sequences(data.sequences, data.selectedSequencesIndices);
+			parentnamearr.addElement(data.sequence_names);
+			data.sequence_names = SelectedSubsetHandling.get_namearr(data.sequence_names, data.selectedSequencesIndices);
+			parentweights.addElement(data.weights);
+			data.weights = SelectedSubsetHandling.get_weights(data.weights, data.selectedSequencesIndices);
+			data.elements = data.sequence_names.length;
+			if (data.blasthits == null) {
+				if (data.orgattvals == null) {
+					data.orgattvals = data.attractionValues;
+				}
+				parent_orgattvals.addElement(data.orgattvals);
+				data.orgattvals = SelectedSubsetHandling.get_myattvals(data.orgattvals, data.selectedSequencesIndices);
+				data.attractionValues = ClusterMethods.filterAttractionValues(data.orgattvals, data.pvalue_threshold);
+			}
+			parentseqgroups.addElement(data.seqgroupsvec);
+			data.seqgroupsvec = new Vector<SequenceGroup>();
+			data.selectedSequencesIndices = new int[0];
+			data.selectedSequencesIndicesStableCopy = new int[0];
 
-		synchronized (data.attractionValues) {
-			data.compute_attraction_values();
-		}
+			if (data.blasthits != null) {
+				data.compute_attraction_values();
+			}
 
-		data.posarr = data.positions;
-		data.posarrtmp = new float[data.elements][ClusterData.dimensions];
-		data.drawarrtmp = new int[data.elements][ClusterData.dimensions];
-		data.resetDrawOrder();
-		if (mymapfunctiondialog != null) {
-			mymapfunctiondialog.makenameshash();
+			data.posarr = data.positions;
+			data.posarrtmp = new float[data.elements][ClusterData.dimensions];
+			data.drawarrtmp = new int[data.elements][ClusterData.dimensions];
+			recomputeNormalizedSequenceLengths();
+			data.resetDrawOrder();
+			if (mymapfunctiondialog != null) {
+				mymapfunctiondialog.makenameshash();
+			}
 		}
 
 		draw_area.repaint();
 
 		if (restart_computation) {
 			startComputation();
+		}
+	}
+
+	private void recomputeNormalizedSequenceLengths() {
+		int count = data.sequences == null ? 0 : data.sequences.length;
+		data.seqlengths = new float[count];
+		float maxLen = 0f;
+		for (int i = 0; i < count; i++) {
+			String s = (data.sequences[i] != null && data.sequences[i].seq != null) ? data.sequences[i].seq : "";
+			data.seqlengths[i] = s.length();
+			if (data.seqlengths[i] > maxLen) {
+				maxLen = data.seqlengths[i];
+			}
+		}
+		if (maxLen > 0f) {
+			for (int i = 0; i < count; i++) {
+				data.seqlengths[i] /= maxLen;
+			}
 		}
 	}
 
