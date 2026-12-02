@@ -238,6 +238,20 @@ public class CliAndBlastUnitTest {
     }
 
     @Test
+    public void gpuBatchSizeAlignsToNextSkipMultipleWhenResumingFromCpuRound() {
+        assertEquals(36, clans.algorithms.fruchtermanreingold.IterationsComputerThread
+                .computeAlignedGpuBatchSize(64, 100));
+        assertEquals(100, clans.algorithms.fruchtermanreingold.IterationsComputerThread
+                .computeAlignedGpuBatchSize(100, 100));
+        assertEquals(100, clans.algorithms.fruchtermanreingold.IterationsComputerThread
+                .computeAlignedGpuBatchSize(0, 100));
+        assertEquals(6, clans.algorithms.fruchtermanreingold.IterationsComputerThread
+                .computeAlignedGpuBatchSize(64, 10));
+        assertEquals(1, clans.algorithms.fruchtermanreingold.IterationsComputerThread
+                .computeAlignedGpuBatchSize(64, 1));
+    }
+
+    @Test
     public void materialLookAndFeelInstallsAndStylesToolbarComponents() throws Exception {
         final Throwable[] failure = new Throwable[1];
         javax.swing.SwingUtilities.invokeAndWait(() -> {

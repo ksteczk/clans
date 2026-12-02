@@ -75,7 +75,10 @@ public class IterationsComputerThread extends java.lang.Thread {
 					: FruchtermanReingoldEngine.useGpuDefault;
 			int skip = Math.max(1, host.getSkipRounds());
 			if (gpuRequested && skip > 1 && !(host.getDetailLevel() == 0 && data.save_intermediate_results)) {
-				int batch = skip;
+				// Align first GPU batch to the next multiple of `skip` so GUI repaints (round % skip == 0)
+				// still trigger when resuming from an arbitrary CPU round (e.g. round 64 with skip=100 -> 100, 200, ...).
+				int roundBeforeBatch = data.rounds - 1;
+				int batch = computeAlignedGpuBatchSize(roundBeforeBatch, skip);
 				if (data.hasRoundsLimit()) {
 					int remaining = data.getRoundsLimit() - data.roundsCompleted;
 					if (remaining < batch) {
@@ -83,7 +86,7 @@ public class IterationsComputerThread extends java.lang.Thread {
 					}
 				}
 				// Remember that data.rounds and data.roundsCompleted were already incremented by 1 at top of loop
-				data.rounds--;
+				data.rounds = roundBeforeBatch;
 				ClusterMethods.iterateRounds(data, batch, optimizeOnlySelectedSequences);
 				if (data.hasRoundsLimit() && batch > 1) {
 					data.roundsCompleted += (batch - 1);
@@ -131,5 +134,15 @@ public class IterationsComputerThread extends java.lang.Thread {
 		}
 
 		host.onComputationFinished();
+	}
+
+	/**
+	 * Computes the GPU batch size needed to land on the next multiple of {@code skipRounds}
+	 * starting from {@code roundBeforeBatch}.
+	 */
+	public static int computeAlignedGpuBatchSize(int roundBeforeBatch, int skipRounds) {
+		int skip = Math.max(1, skipRounds);
+		int remainder = Math.floorMod(roundBeforeBatch, skip);
+		return (remainder == 0) ? skip : (skip - remainder);
 	}
 }
