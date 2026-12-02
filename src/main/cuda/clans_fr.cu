@@ -1,3 +1,4 @@
+#include <atomic>
 #include <cuda_runtime.h>
 #include <jni.h>
 #include <math.h>
@@ -13,6 +14,8 @@
 #else
 #define CLANS_JNI_EXPORT JNIEXPORT
 #endif
+
+static std::atomic<int> g_activeCudaContexts(0);
 
 struct ClansCudaContext {
     cudaStream_t stream;
@@ -519,6 +522,7 @@ Java_clans_algorithms_fruchtermanreingold_CudaFruchtermanReingold_nativeCreate(J
         free(ctx);
         return 0;
     }
+    g_activeCudaContexts.fetch_add(1, std::memory_order_relaxed);
     return (jlong)(intptr_t)ctx;
 }
 
@@ -535,6 +539,9 @@ Java_clans_algorithms_fruchtermanreingold_CudaFruchtermanReingold_nativeDestroy(
         ctx->stream = nullptr;
     }
     free(ctx);
+    if (g_activeCudaContexts.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+        cudaDeviceReset();
+    }
 }
 
 CLANS_JNI_EXPORT void JNICALL
