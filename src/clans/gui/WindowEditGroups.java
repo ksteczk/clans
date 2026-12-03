@@ -508,10 +508,9 @@ public class WindowEditGroups extends javax.swing.JFrame {
 		// first get the directory to write to
 		int[] currsel = groupslist.getSelectedIndices();
 		if (currsel.length > 0) {
-			ProgramWindow.fc.setFileSelectionMode(javax.swing.JFileChooser.DIRECTORIES_ONLY);
-			int returnVal = ProgramWindow.fc.showOpenDialog(this);
-			if (returnVal == javax.swing.JFileChooser.APPROVE_OPTION) {
-				java.io.File currdir = (ProgramWindow.fc.getSelectedFile());
+			java.io.File currdir = NativeFileDialogs.chooseDirectory(this,
+					"Select output directory for group FASTA files");
+			if (currdir != null) {
 				SequenceGroup mygroup;
 				for (int i = currsel.length - 1; i >= 0; i--) {
 					if ((currsel[i] > -1) && (currsel[i] <= parent.data.seqgroupsvec.size())) {
@@ -533,7 +532,6 @@ public class WindowEditGroups extends javax.swing.JFrame {
 					}
 				}
 			}
-			ProgramWindow.fc.setFileSelectionMode(javax.swing.JFileChooser.FILES_ONLY);
 		} else {
 			javax.swing.JOptionPane.showMessageDialog(this, "You need to select at least one group");
 		}

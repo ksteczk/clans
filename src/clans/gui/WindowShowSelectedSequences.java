@@ -135,19 +135,18 @@ public class WindowShowSelectedSequences extends javax.swing.JFrame {
 
     private void savebuttonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_savebuttonActionPerformed
         // save the current list to a file
-        javax.swing.JFileChooser fc = new javax.swing.JFileChooser(".");
-        int returnVal = fc.showSaveDialog(this);
+        java.io.File saveFile = NativeFileDialogs.chooseSaveFile(this, "Save selected sequence names", null);
         String tmpstr;
-        if (returnVal == javax.swing.JFileChooser.APPROVE_OPTION) {
+        if (saveFile != null) {
             try {
-                java.io.PrintWriter outwrite = new java.io.PrintWriter(new java.io.BufferedWriter(new java.io.FileWriter(fc.getSelectedFile())));
+                java.io.PrintWriter outwrite = new java.io.PrintWriter(new java.io.BufferedWriter(new java.io.FileWriter(saveFile)));
                 for (int i = 0; i < seqnamelist.getModel().getSize(); i++) {
                     tmpstr = (String) seqnamelist.getModel().getElementAt(i);
                     outwrite.println(tmpstr.substring(tmpstr.indexOf(" ")).trim());
                 }
                 outwrite.close();
             } catch (java.io.IOException ioe) {
-                javax.swing.JOptionPane.showMessageDialog(this, "ERROR, unable to write to " + fc.getSelectedFile().getAbsolutePath());
+                javax.swing.JOptionPane.showMessageDialog(this, "ERROR, unable to write to " + saveFile.getAbsolutePath());
             }
         }
     }//GEN-LAST:event_savebuttonActionPerformed

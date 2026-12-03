@@ -38,6 +38,7 @@ import javax.swing.ScrollPaneConstants;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
+import javax.swing.plaf.ColorUIResource;
 
 import com.formdev.flatlaf.FlatClientProperties;
 
@@ -482,10 +483,30 @@ public class InspectorPanel extends JPanel {
             fl.setForeground(ModernUiTheme.getTextMuted());
         }
 
+        themeToggleButton.setBackground(null);
+        themeToggleButton.setForeground(null);
+        themeToggleButton.putClientProperty(FlatClientProperties.STYLE, dark
+                ? "arc: 8; borderWidth: 0; margin: 4,6,4,6; background: #232529; hoverBackground: #343840; pressedBackground: #3E434C"
+                : "arc: 8; borderWidth: 0; margin: 4,6,4,6; background: #F8F9FA; hoverBackground: #E5E7EB; pressedBackground: #D1D5DB");
         themeToggleButton.setIcon(StudioIcons.of(
                 dark ? StudioIcons.Kind.SUN : StudioIcons.Kind.MOON,
                 14));
         themeToggleButton.setToolTipText(dark ? "Switch to Light theme" : "Switch to Dark theme");
+
+        applyFilterButton.setBackground(null);
+        applyFilterButton.setForeground(null);
+        applyFilterButton.putClientProperty(FlatClientProperties.STYLE, dark
+                ? "arc: 6; borderWidth: 0; margin: 2,6,2,6; background: #1E1F22; hoverBackground: #343840; pressedBackground: #3E434C"
+                : "arc: 6; borderWidth: 0; margin: 2,6,2,6; background: #FFFFFF; hoverBackground: #E5E7EB; pressedBackground: #D1D5DB");
+        applyFilterButton.setIcon(StudioIcons.of(StudioIcons.Kind.CHECK, 13));
+
+        refreshInputField(thresholdField);
+        refreshSpinner(attFactorSpinner);
+        refreshSpinner(attExpSpinner);
+        refreshSpinner(repFactorSpinner);
+        refreshSpinner(repExpSpinner);
+        refreshSpinner(minAttractSpinner);
+        refreshSpinner(maxMoveSpinner);
 
         Color segBg = dark ? ModernUiTheme.DARK_WINDOW_BG : new Color(0xE5, 0xE7, 0xEB);
         segmentedWrapper.setBackground(segBg);
@@ -508,5 +529,35 @@ public class InspectorPanel extends JPanel {
         }
         revalidate();
         repaint();
+    }
+
+    private static void refreshInputField(JTextField field) {
+        if (field == null) {
+            return;
+        }
+        ColorUIResource bg = new ColorUIResource(ModernUiTheme.getInputBg());
+        ColorUIResource fg = new ColorUIResource(ModernUiTheme.getTextPrimary());
+        field.setBackground(bg);
+        field.setForeground(fg);
+        field.setCaretColor(fg);
+        field.repaint();
+    }
+
+    private static void refreshSpinner(JSpinner spinner) {
+        if (spinner == null) {
+            return;
+        }
+        ColorUIResource bg = new ColorUIResource(ModernUiTheme.getInputBg());
+        ColorUIResource fg = new ColorUIResource(ModernUiTheme.getTextPrimary());
+        spinner.setBackground(bg);
+        spinner.setForeground(fg);
+        JComponent editor = spinner.getEditor();
+        if (editor instanceof JSpinner.DefaultEditor) {
+            JFormattedTextField tf = ((JSpinner.DefaultEditor) editor).getTextField();
+            tf.setBackground(bg);
+            tf.setForeground(fg);
+            tf.setCaretColor(fg);
+        }
+        spinner.repaint();
     }
 }

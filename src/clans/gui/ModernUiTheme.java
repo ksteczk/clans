@@ -25,6 +25,7 @@ import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
+import javax.swing.plaf.ColorUIResource;
 
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.FlatLaf;
@@ -79,6 +80,7 @@ public final class ModernUiTheme {
 
     // Dark "Scientific Studio" palette tokens (matching #1E1F22 / #232529 / #34373D)
     public static final Color DARK_WINDOW_BG = new Color(0x1E, 0x1F, 0x22);
+    public static final Color DARK_INPUT_BG = new Color(0x1E, 0x1F, 0x22);
     public static final Color DARK_INSPECTOR_BG = new Color(0x23, 0x25, 0x29);
     public static final Color DARK_SURFACE_BG = new Color(0x2B, 0x2E, 0x34);
     public static final Color DARK_BORDER = new Color(0x34, 0x37, 0x3D);
@@ -232,40 +234,114 @@ public final class ModernUiTheme {
 
     private static void configurePaletteDefaults(boolean dark) {
         if (dark) {
-            UIManager.put("Panel.background", DARK_WINDOW_BG);
-            UIManager.put("RootPane.background", DARK_WINDOW_BG);
-            UIManager.put("TitlePane.background", DARK_WINDOW_BG);
-            UIManager.put("TitlePane.inactiveBackground", DARK_WINDOW_BG);
-            UIManager.put("MenuBar.background", DARK_WINDOW_BG);
-            UIManager.put("Separator.foreground", DARK_BORDER);
-            UIManager.put("Component.borderColor", DARK_BORDER);
-            UIManager.put("Component.focusedBorderColor", ACCENT_BLUE);
-            UIManager.put("TextField.background", DARK_SURFACE_BG);
-            UIManager.put("Spinner.background", DARK_SURFACE_BG);
-            UIManager.put("Button.background", DARK_SURFACE_BG);
-            UIManager.put("Button.hoverBackground", new Color(0x34, 0x38, 0x40));
-            UIManager.put("Button.pressedBackground", new Color(0x3E, 0x43, 0x4C));
-            UIManager.put("ToggleButton.background", DARK_INSPECTOR_BG);
-            UIManager.put("ToggleButton.selectedBackground", new Color(0x34, 0x38, 0x40));
-            UIManager.put("ToggleButton.selectedForeground", DARK_TEXT_PRIMARY);
+            UIManager.put("Panel.background", ui(DARK_WINDOW_BG));
+            UIManager.put("RootPane.background", ui(DARK_WINDOW_BG));
+            UIManager.put("TitlePane.background", ui(DARK_WINDOW_BG));
+            UIManager.put("TitlePane.inactiveBackground", ui(DARK_WINDOW_BG));
+            UIManager.put("MenuBar.background", ui(DARK_WINDOW_BG));
+            UIManager.put("Separator.foreground", ui(DARK_BORDER));
+            UIManager.put("Component.borderColor", ui(DARK_BORDER));
+            UIManager.put("Component.focusedBorderColor", ui(ACCENT_BLUE));
+
+            UIManager.put("TextField.background", ui(DARK_INPUT_BG));
+            UIManager.put("TextField.foreground", ui(DARK_TEXT_PRIMARY));
+            UIManager.put("TextField.caretForeground", ui(DARK_TEXT_PRIMARY));
+            UIManager.put("TextField.inactiveBackground", ui(DARK_INSPECTOR_BG));
+            UIManager.put("FormattedTextField.background", ui(DARK_INPUT_BG));
+            UIManager.put("FormattedTextField.foreground", ui(DARK_TEXT_PRIMARY));
+            UIManager.put("FormattedTextField.caretForeground", ui(DARK_TEXT_PRIMARY));
+            UIManager.put("FormattedTextField.inactiveBackground", ui(DARK_INSPECTOR_BG));
+
+            UIManager.put("Spinner.background", ui(DARK_INPUT_BG));
+            UIManager.put("Spinner.foreground", ui(DARK_TEXT_PRIMARY));
+            UIManager.put("Spinner.buttonBackground", ui(DARK_SURFACE_BG));
+            UIManager.put("Spinner.buttonArrowColor", ui(DARK_TEXT_MUTED));
+
+            UIManager.put("TextArea.background", ui(DARK_SURFACE_BG));
+            UIManager.put("TextArea.foreground", ui(DARK_TEXT_PRIMARY));
+            UIManager.put("TextArea.caretForeground", ui(DARK_TEXT_PRIMARY));
+            UIManager.put("TextPane.background", ui(DARK_SURFACE_BG));
+            UIManager.put("TextPane.foreground", ui(DARK_TEXT_PRIMARY));
+            UIManager.put("TextPane.caretForeground", ui(DARK_TEXT_PRIMARY));
+            UIManager.put("EditorPane.background", ui(DARK_SURFACE_BG));
+            UIManager.put("EditorPane.foreground", ui(DARK_TEXT_PRIMARY));
+            UIManager.put("EditorPane.caretForeground", ui(DARK_TEXT_PRIMARY));
+
+            UIManager.put("ComboBox.background", ui(DARK_SURFACE_BG));
+            UIManager.put("ComboBox.foreground", ui(DARK_TEXT_PRIMARY));
+            UIManager.put("ComboBox.buttonBackground", ui(DARK_SURFACE_BG));
+            UIManager.put("List.background", ui(DARK_SURFACE_BG));
+            UIManager.put("List.foreground", ui(DARK_TEXT_PRIMARY));
+            UIManager.put("Table.background", ui(DARK_SURFACE_BG));
+            UIManager.put("Table.foreground", ui(DARK_TEXT_PRIMARY));
+            UIManager.put("Tree.background", ui(DARK_SURFACE_BG));
+            UIManager.put("Tree.foreground", ui(DARK_TEXT_PRIMARY));
+
+            UIManager.put("Button.background", ui(DARK_SURFACE_BG));
+            UIManager.put("Button.foreground", ui(DARK_TEXT_PRIMARY));
+            UIManager.put("Button.hoverBackground", ui(new Color(0x34, 0x38, 0x40)));
+            UIManager.put("Button.pressedBackground", ui(new Color(0x3E, 0x43, 0x4C)));
+            UIManager.put("ToggleButton.background", ui(DARK_INSPECTOR_BG));
+            UIManager.put("ToggleButton.foreground", ui(DARK_TEXT_MUTED));
+            UIManager.put("ToggleButton.selectedBackground", ui(new Color(0x34, 0x38, 0x40)));
+            UIManager.put("ToggleButton.selectedForeground", ui(DARK_TEXT_PRIMARY));
         } else {
-            UIManager.put("Panel.background", LIGHT_WINDOW_BG);
-            UIManager.put("RootPane.background", LIGHT_WINDOW_BG);
-            UIManager.put("TitlePane.background", LIGHT_WINDOW_BG);
-            UIManager.put("TitlePane.inactiveBackground", LIGHT_WINDOW_BG);
-            UIManager.put("MenuBar.background", LIGHT_WINDOW_BG);
-            UIManager.put("Separator.foreground", LIGHT_BORDER);
-            UIManager.put("Component.borderColor", LIGHT_BORDER);
-            UIManager.put("Component.focusedBorderColor", ACCENT_BLUE);
-            UIManager.put("TextField.background", LIGHT_SURFACE_BG);
-            UIManager.put("Spinner.background", LIGHT_SURFACE_BG);
-            UIManager.put("Button.background", LIGHT_SURFACE_BG);
-            UIManager.put("Button.hoverBackground", new Color(0xE5, 0xE7, 0xEB));
-            UIManager.put("Button.pressedBackground", new Color(0xD1, 0xD5, 0xDB));
-            UIManager.put("ToggleButton.background", LIGHT_INSPECTOR_BG);
-            UIManager.put("ToggleButton.selectedBackground", LIGHT_SURFACE_BG);
-            UIManager.put("ToggleButton.selectedForeground", LIGHT_TEXT_PRIMARY);
+            UIManager.put("Panel.background", ui(LIGHT_WINDOW_BG));
+            UIManager.put("RootPane.background", ui(LIGHT_WINDOW_BG));
+            UIManager.put("TitlePane.background", ui(LIGHT_WINDOW_BG));
+            UIManager.put("TitlePane.inactiveBackground", ui(LIGHT_WINDOW_BG));
+            UIManager.put("MenuBar.background", ui(LIGHT_WINDOW_BG));
+            UIManager.put("Separator.foreground", ui(LIGHT_BORDER));
+            UIManager.put("Component.borderColor", ui(LIGHT_BORDER));
+            UIManager.put("Component.focusedBorderColor", ui(ACCENT_BLUE));
+
+            UIManager.put("TextField.background", ui(LIGHT_SURFACE_BG));
+            UIManager.put("TextField.foreground", ui(LIGHT_TEXT_PRIMARY));
+            UIManager.put("TextField.caretForeground", ui(LIGHT_TEXT_PRIMARY));
+            UIManager.put("TextField.inactiveBackground", ui(LIGHT_INSPECTOR_BG));
+            UIManager.put("FormattedTextField.background", ui(LIGHT_SURFACE_BG));
+            UIManager.put("FormattedTextField.foreground", ui(LIGHT_TEXT_PRIMARY));
+            UIManager.put("FormattedTextField.caretForeground", ui(LIGHT_TEXT_PRIMARY));
+            UIManager.put("FormattedTextField.inactiveBackground", ui(LIGHT_INSPECTOR_BG));
+
+            UIManager.put("Spinner.background", ui(LIGHT_SURFACE_BG));
+            UIManager.put("Spinner.foreground", ui(LIGHT_TEXT_PRIMARY));
+            UIManager.put("Spinner.buttonBackground", ui(LIGHT_WINDOW_BG));
+            UIManager.put("Spinner.buttonArrowColor", ui(LIGHT_TEXT_MUTED));
+
+            UIManager.put("TextArea.background", ui(LIGHT_SURFACE_BG));
+            UIManager.put("TextArea.foreground", ui(LIGHT_TEXT_PRIMARY));
+            UIManager.put("TextArea.caretForeground", ui(LIGHT_TEXT_PRIMARY));
+            UIManager.put("TextPane.background", ui(LIGHT_SURFACE_BG));
+            UIManager.put("TextPane.foreground", ui(LIGHT_TEXT_PRIMARY));
+            UIManager.put("TextPane.caretForeground", ui(LIGHT_TEXT_PRIMARY));
+            UIManager.put("EditorPane.background", ui(LIGHT_SURFACE_BG));
+            UIManager.put("EditorPane.foreground", ui(LIGHT_TEXT_PRIMARY));
+            UIManager.put("EditorPane.caretForeground", ui(LIGHT_TEXT_PRIMARY));
+
+            UIManager.put("ComboBox.background", ui(LIGHT_SURFACE_BG));
+            UIManager.put("ComboBox.foreground", ui(LIGHT_TEXT_PRIMARY));
+            UIManager.put("ComboBox.buttonBackground", ui(LIGHT_WINDOW_BG));
+            UIManager.put("List.background", ui(LIGHT_SURFACE_BG));
+            UIManager.put("List.foreground", ui(LIGHT_TEXT_PRIMARY));
+            UIManager.put("Table.background", ui(LIGHT_SURFACE_BG));
+            UIManager.put("Table.foreground", ui(LIGHT_TEXT_PRIMARY));
+            UIManager.put("Tree.background", ui(LIGHT_SURFACE_BG));
+            UIManager.put("Tree.foreground", ui(LIGHT_TEXT_PRIMARY));
+
+            UIManager.put("Button.background", ui(LIGHT_SURFACE_BG));
+            UIManager.put("Button.foreground", ui(LIGHT_TEXT_PRIMARY));
+            UIManager.put("Button.hoverBackground", ui(new Color(0xE5, 0xE7, 0xEB)));
+            UIManager.put("Button.pressedBackground", ui(new Color(0xD1, 0xD5, 0xDB)));
+            UIManager.put("ToggleButton.background", ui(LIGHT_INSPECTOR_BG));
+            UIManager.put("ToggleButton.foreground", ui(LIGHT_TEXT_MUTED));
+            UIManager.put("ToggleButton.selectedBackground", ui(LIGHT_SURFACE_BG));
+            UIManager.put("ToggleButton.selectedForeground", ui(LIGHT_TEXT_PRIMARY));
         }
+    }
+
+    private static ColorUIResource ui(Color c) {
+        return new ColorUIResource(c);
     }
 
     public static Color getWindowBg() {
@@ -278,6 +354,10 @@ public final class ModernUiTheme {
 
     public static Color getSurfaceBg() {
         return darkMode ? DARK_SURFACE_BG : LIGHT_SURFACE_BG;
+    }
+
+    public static Color getInputBg() {
+        return darkMode ? DARK_INPUT_BG : LIGHT_SURFACE_BG;
     }
 
     public static Color getBorderColor() {
@@ -420,8 +500,9 @@ public final class ModernUiTheme {
     }
 
     public static void styleTextField(JTextField field, boolean readOnly) {
-        field.setForeground(readOnly ? getTextMuted() : getTextPrimary());
-        field.setBackground(readOnly ? getInspectorBg() : getSurfaceBg());
+        field.setForeground(ui(readOnly ? getTextMuted() : getTextPrimary()));
+        field.setBackground(ui(readOnly ? getInspectorBg() : getInputBg()));
+        field.setCaretColor(ui(getTextPrimary()));
         field.setMargin(new Insets(4, 8, 4, 8));
         if (readOnly) {
             field.setBorder(BorderFactory.createCompoundBorder(
@@ -443,9 +524,9 @@ public final class ModernUiTheme {
         area.setEditable(false);
         area.setLineWrap(true);
         area.setWrapStyleWord(true);
-        area.setBackground(getSurfaceBg());
-        area.setForeground(getTextPrimary());
-        area.setCaretColor(getTextPrimary());
+        area.setBackground(ui(getSurfaceBg()));
+        area.setForeground(ui(getTextPrimary()));
+        area.setCaretColor(ui(getTextPrimary()));
         area.setFont(new Font("SansSerif", Font.PLAIN, 13));
         area.setMargin(new Insets(12, 14, 12, 14));
         if (scrollPane != null) {
@@ -453,7 +534,7 @@ public final class ModernUiTheme {
             scrollPane.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createEmptyBorder(8, 10, 8, 10),
                     BorderFactory.createLineBorder(getBorderColor(), 1)));
-            scrollPane.getViewport().setBackground(getSurfaceBg());
+            scrollPane.getViewport().setBackground(ui(getSurfaceBg()));
         }
     }
 

@@ -1242,9 +1242,9 @@ public class ProgramWindow extends javax.swing.JFrame {
 		boolean restart_computation = stopComputation(true);
 
 		groupseqs = null;
-		int returnVal = fc.showOpenDialog(this);
-		if (returnVal == JFileChooser.APPROVE_OPTION) {
-			// update loadtabdata(fc.getSelectedFile().getAbsolutePath());
+		File selectedFile = NativeFileDialogs.chooseOpenFile(this, "Load tabular data");
+		if (selectedFile != null) {
+			// update loadtabdata(selectedFile.getAbsolutePath());
 			if (myseqgroupwindow != null) {
 				myseqgroupwindow.setVisible(false);
 				myseqgroupwindow.dispose();
@@ -1351,10 +1351,10 @@ public class ProgramWindow extends javax.swing.JFrame {
 	 * Loads additional sequence groups from a file and appends them to the current ones.
 	 */
 	private void loadSequenceGroupsToAppend() {
-		
-		int returnVal = fc.showOpenDialog(this);
-		if (returnVal == JFileChooser.APPROVE_OPTION) {
-			data.append_groups_or_clusters_from_file(fc.getSelectedFile());
+
+		File selectedFile = NativeFileDialogs.chooseOpenFile(this, "Append sequence groups");
+		if (selectedFile != null) {
+			data.append_groups_or_clusters_from_file(selectedFile);
 			if (myseqgroupwindow != null) {
 				myseqgroupwindow.setVisible(false);
 				myseqgroupwindow.dispose();
@@ -1370,11 +1370,10 @@ public class ProgramWindow extends javax.swing.JFrame {
 		if (!containsData(true)) {
 			return;
 		}
-		int returnVal = fc.showOpenDialog(this);
-		if (returnVal != JFileChooser.APPROVE_OPTION) {
+		File selectedFile = NativeFileDialogs.chooseOpenFile(this, "Import sequence descriptions");
+		if (selectedFile == null) {
 			return;
 		}
-		File selectedFile = fc.getSelectedFile();
 		try {
 			Map<String, String> descriptions = BitscoreAndDescriptionIO.loadDescriptions(selectedFile);
 			int updated;
@@ -2012,9 +2011,9 @@ public class ProgramWindow extends javax.swing.JFrame {
 		boolean restart_computation = stopComputation(true);
 
 		groupseqs = null;
-		int returnVal = fc.showOpenDialog(this);
-		if (returnVal == JFileChooser.APPROVE_OPTION) {
-			ClusterDataLoadHelper saveddata = ClusterData.load_matrix_file(fc.getSelectedFile());
+		File selectedFile = NativeFileDialogs.chooseOpenFile(this, "Load matrix data");
+		if (selectedFile != null) {
+			ClusterDataLoadHelper saveddata = ClusterData.load_matrix_file(selectedFile);
 			if (saveddata.file != null) {// if the data was read all right
 				// repaint = "Error Loading Data";
 				data.sequences = ClusterMethods.removeGapsFromSequences(saveddata.inaln);
@@ -2335,9 +2334,8 @@ public class ProgramWindow extends javax.swing.JFrame {
 	private void save2dGraphDataAs() {
 		boolean restart_computation = stopComputation(true);
 
-		int returnVal = fc.showSaveDialog(this);
-		if (returnVal == JFileChooser.APPROVE_OPTION) {
-			File savefile = fc.getSelectedFile();
+		File savefile = NativeFileDialogs.chooseSaveFile(this, "Save 2D graph data", null);
+		if (savefile != null) {
 			try {
 				PrintWriter outwrite = new PrintWriter(new BufferedWriter(new FileWriter(savefile)));
 
@@ -2431,9 +2429,8 @@ public class ProgramWindow extends javax.swing.JFrame {
 
 		boolean restart_computation = stopComputation(true);
 
-		int returnVal = fc.showSaveDialog(this);
-		if (returnVal == JFileChooser.APPROVE_OPTION) {
-			File savefile = fc.getSelectedFile();
+		File savefile = NativeFileDialogs.chooseSaveFile(this, "Save BLAST matrix P-values", null);
+		if (savefile != null) {
 			int elementsl = data.sequence_names.length;
 			try {
 				PrintWriter outwrite = new PrintWriter(new BufferedWriter(new FileWriter(savefile)));
@@ -2594,53 +2591,11 @@ public class ProgramWindow extends javax.swing.JFrame {
 	 * @return The selected filename or "" if the dialog was canceled or closed.
 	 */
 	private String safe_output_file_chooser() {
-		// this line makes using TAB possible to go from Yes to No in the FileChooser. Otherwise pressing Enter ALWAYS
-		// selected YES, irrespective of the currently selected button
-		UIManager.put("Button.defaultButtonFollowsFocus", Boolean.TRUE);
-
-		JFileChooser jFileChooser = new JFileChooser(new File(System.getProperty("user.dir"))) {
-			/**
-			 * For existing files, ask whether to overwrite or not or cancel the save.
-			 * 
-			 * This code snippet stems from: http://stackoverflow.com/a/3729157/454402
-			 */
-			private static final long serialVersionUID = 1L;
-
-			@Override
-			public void approveSelection() {
-				File f = getSelectedFile();
-				if (f.exists() && getDialogType() == SAVE_DIALOG) {
-					int result = JOptionPane.showConfirmDialog(this, "The file exists, overwrite?", "Existing file",
-							JOptionPane.YES_NO_CANCEL_OPTION);
-					switch (result) {
-					case JOptionPane.YES_OPTION:
-						super.approveSelection();
-						return;
-					case JOptionPane.NO_OPTION:
-						return;
-					case JOptionPane.CLOSED_OPTION:
-						return;
-					case JOptionPane.CANCEL_OPTION:
-						cancelSelection();
-						return;
-					}
-				}
-				super.approveSelection();
-			}
-		};
-
-		// set input filename as default output filename
-		if (data.getAbsoluteInputfileName() != null) {
-			jFileChooser.setSelectedFile(new File(data.getAbsoluteInputfileName()));
-		}
-
-		int returnVal = jFileChooser.showSaveDialog(this);
-
-		if (returnVal == JFileChooser.APPROVE_OPTION) {
-			return jFileChooser.getSelectedFile().getPath();
-		}
-
-		return null; // signal "no file was selected" to caller
+		File defaultFile = data.getAbsoluteInputfileName() != null
+				? new File(data.getAbsoluteInputfileName())
+				: null;
+		File selected = NativeFileDialogs.chooseSaveFile(this, "Save CLANS run", defaultFile);
+		return selected != null ? selected.getPath() : null;
 	}
 
 	/**
@@ -2830,10 +2785,10 @@ public class ProgramWindow extends javax.swing.JFrame {
 
 		groupseqs = null;
 
-		int returnVal = fc.showOpenDialog(this);
-		if (returnVal == JFileChooser.APPROVE_OPTION) {
+		File selectedFile = NativeFileDialogs.chooseOpenFile(this, "Load CLANS run");
+		if (selectedFile != null) {
 
-			String filename = fc.getSelectedFile().getAbsolutePath();
+			String filename = selectedFile.getAbsolutePath();
 			loadDataClansFormatInBackground(filename);
 
 			if (myseqgroupwindow != null) {
@@ -2846,7 +2801,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 			}
 			draw_area.repaint();
 
-		} else if (returnVal == JFileChooser.CANCEL_OPTION) {
+		} else {
 			if (messageOverlayActive) {
 				messageOverlay.setCanceled();
 			}
@@ -3290,13 +3245,13 @@ public class ProgramWindow extends javax.swing.JFrame {
 
 		boolean restart_computation = stopComputation(true);
 
-		int returnVal = fc.showSaveDialog(this);
-		if (returnVal == JFileChooser.APPROVE_OPTION) {
+		File saveFile = NativeFileDialogs.chooseSaveFile(this, "Save selected sequences (FASTA)", null);
+		if (saveFile != null) {
 			AminoAcidSequence[] selectedseqs = getselectedseqs();
 			if (selectedseqs.length == 0) {
 				javax.swing.JOptionPane.showMessageDialog(this, "Please select some sequences");
 			} else {
-				FileHandling.printfasta(selectedseqs, fc.getSelectedFile());
+				FileHandling.printfasta(selectedseqs, saveFile);
 			}
 		}
 
@@ -3727,10 +3682,10 @@ public class ProgramWindow extends javax.swing.JFrame {
 
 		boolean restart_computation = stopComputation(true);
 
-		int returnVal = fc.showSaveDialog(this);
-		if (returnVal == JFileChooser.APPROVE_OPTION) {
-			setTitle("Clustering of " + fc.getSelectedFile().getName());
-			data.save_attraction_values_to_file(fc.getSelectedFile());
+		File saveFile = NativeFileDialogs.chooseSaveFile(this, "Save attraction values", null);
+		if (saveFile != null) {
+			setTitle("Clustering of " + saveFile.getName());
+			data.save_attraction_values_to_file(saveFile);
 		}
 
 		if (restart_computation) {

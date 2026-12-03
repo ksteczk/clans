@@ -200,18 +200,18 @@ public class WindowTaxonomy extends javax.swing.JFrame {
 
     private void namesbuttonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_namesbuttonActionPerformed
         // open the file chooser and get the ncbi names.dmp file
-        int returnVal = fc.showOpenDialog(this);
-        if(returnVal == javax.swing.JFileChooser.APPROVE_OPTION) {
-            namestextfield.setText(fc.getSelectedFile().getAbsolutePath());
+        File selected = NativeFileDialogs.chooseOpenFile(this, "Select NCBI names.dmp");
+        if(selected != null) {
+            namestextfield.setText(selected.getAbsolutePath());
             repaint();
         }
     }//GEN-LAST:event_namesbuttonActionPerformed
 
     private void nodesbuttonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_nodesbuttonActionPerformed
         // open the file chooser and get the ncbi nodes.dmp file
-        int returnVal = fc.showOpenDialog(this);
-        if(returnVal == javax.swing.JFileChooser.APPROVE_OPTION) {
-            nodestextfield.setText(fc.getSelectedFile().getAbsolutePath());
+        File selected = NativeFileDialogs.chooseOpenFile(this, "Select NCBI nodes.dmp");
+        if(selected != null) {
+            nodestextfield.setText(selected.getAbsolutePath());
             repaint();
         }
     }//GEN-LAST:event_nodesbuttonActionPerformed

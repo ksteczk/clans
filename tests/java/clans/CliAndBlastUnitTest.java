@@ -323,6 +323,22 @@ public class CliAndBlastUnitTest {
                         javax.swing.UIManager.getLookAndFeel().getClass().getName());
                 inspector.refreshTheme();
 
+                // Verify input field, all 6 physics JSpinners, and theme toggle button are dark in Dark mode
+                assertDarkColors(field.getBackground(), field.getForeground(), "thresholdField");
+                java.util.List<javax.swing.JSpinner> spinners = collectComponents(inspector, javax.swing.JSpinner.class);
+                assertEquals(6, spinners.size(), "Expected 6 physics JSpinners");
+                for (javax.swing.JSpinner sp : spinners) {
+                    javax.swing.JFormattedTextField tf = ((javax.swing.JSpinner.DefaultEditor) sp.getEditor())
+                            .getTextField();
+                    assertDarkColors(tf.getBackground(), tf.getForeground(), "spinner editor");
+                }
+                javax.swing.JButton themeToggleBtn = findButtonWithTooltip(inspector, "Switch to Light theme");
+                assertNotNull(themeToggleBtn, "Theme toggle button should be present");
+                String themeBtnStyle = String.valueOf(themeToggleBtn.getClientProperty("FlatLaf.style"));
+                assertTrue(themeBtnStyle.contains("#232529"),
+                        "Theme toggle button should blend into dark inspector (#232529): " + themeBtnStyle);
+                assertPaintedRgb(themeToggleBtn, 28, 28, clans.gui.ModernUiTheme.DARK_INSPECTOR_BG.getRGB());
+
                 // Verify all Feather-style vector icons paint cleanly
                 java.awt.image.BufferedImage iconImg = new java.awt.image.BufferedImage(
                         24, 24, java.awt.image.BufferedImage.TYPE_INT_ARGB);
@@ -335,9 +351,25 @@ public class CliAndBlastUnitTest {
                     ig.dispose();
                 }
 
-                // Restore Light theme default
+                // Restore Light theme default and check Light inputs return to bright surface + dark text
                 clans.gui.ModernUiTheme.setDarkMode(false, false);
+                inspector.refreshTheme();
+                assertLightColors(field.getBackground(), field.getForeground(), "thresholdField (light)");
+                for (javax.swing.JSpinner sp : spinners) {
+                    javax.swing.JFormattedTextField tf = ((javax.swing.JSpinner.DefaultEditor) sp.getEditor())
+                            .getTextField();
+                    assertLightColors(tf.getBackground(), tf.getForeground(), "spinner editor (light)");
+                }
                 assertTrue(clans.gui.WindowAbout.buildAboutText().contains("FlatLaf"));
+
+                java.io.File prevDir = clans.gui.NativeFileDialogs.getLastDirectory();
+                java.io.File testsDir = new java.io.File("tests/data");
+                if (testsDir.isDirectory()) {
+                    clans.gui.NativeFileDialogs.setLastDirectory(testsDir);
+                    assertEquals(testsDir.getAbsolutePath(),
+                            clans.gui.NativeFileDialogs.getLastDirectory().getAbsolutePath());
+                    clans.gui.NativeFileDialogs.setLastDirectory(prevDir);
+                }
             } catch (Throwable t) {
                 failure[0] = t;
             }
@@ -361,6 +393,43 @@ public class CliAndBlastUnitTest {
         int cornerPixel = img.getRGB(4, 4);
         assertEquals(expectedRgb, cornerPixel,
                 String.format("Expected 0x%08X but painted 0x%08X", expectedRgb, cornerPixel));
+    }
+
+    private static void assertDarkColors(java.awt.Color bg, java.awt.Color fg, String label) {
+        assertTrue(bg.getRed() < 80 && bg.getGreen() < 80 && bg.getBlue() < 80,
+                label + " bg should be dark, got " + bg);
+        assertTrue(fg.getRed() > 180 && fg.getGreen() > 180 && fg.getBlue() > 180,
+                label + " fg should be light, got " + fg);
+    }
+
+    private static void assertLightColors(java.awt.Color bg, java.awt.Color fg, String label) {
+        assertTrue(bg.getRed() > 240 && bg.getGreen() > 240 && bg.getBlue() > 240,
+                label + " bg should be light, got " + bg);
+        assertTrue(fg.getRed() < 60 && fg.getGreen() < 60 && fg.getBlue() < 60,
+                label + " fg should be dark, got " + fg);
+    }
+
+    private static <T extends java.awt.Component> java.util.List<T> collectComponents(
+            java.awt.Container root, Class<T> type) {
+        java.util.List<T> found = new java.util.ArrayList<>();
+        for (java.awt.Component c : root.getComponents()) {
+            if (type.isInstance(c)) {
+                found.add(type.cast(c));
+            }
+            if (c instanceof java.awt.Container) {
+                found.addAll(collectComponents((java.awt.Container) c, type));
+            }
+        }
+        return found;
+    }
+
+    private static javax.swing.JButton findButtonWithTooltip(java.awt.Container root, String tooltip) {
+        for (javax.swing.JButton b : collectComponents(root, javax.swing.JButton.class)) {
+            if (tooltip.equals(b.getToolTipText())) {
+                return b;
+            }
+        }
+        return null;
     }
 
     @Test

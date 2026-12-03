@@ -326,12 +326,9 @@ public class WindowMicroarrayFunctionMapping extends javax.swing.JFrame {
         // load a lookup file mapping the affy names to whatever description is in the classification file
         int selindex=tabpane.getSelectedIndex();
         if(selindex>-1){
-            fc.setMultiSelectionEnabled(false);
-            fc.setDialogTitle("Select file to load lookup data from (AFTER loading the mapping!)");
-            fc.setApproveButtonText("Load Lookup");
-            int returnVal = fc.showOpenDialog(this);
-            if(returnVal == JFileChooser.APPROVE_OPTION) {
-                File savefile=fc.getSelectedFile();
+            File savefile = NativeFileDialogs.chooseOpenFile(this,
+                    "Select file to load lookup data from (AFTER loading the mapping!)");
+            if(savefile != null) {
                 parent.lookupfiles.set(selindex,savefile);
                 if(loadlookupfile(savefile,selindex)==false){
                     parent.lookupfiles.set(selindex,null);
@@ -428,12 +425,8 @@ public class WindowMicroarrayFunctionMapping extends javax.swing.JFrame {
     
     private void loadmenuitemActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_loadmenuitemActionPerformed
         // load mapping data from a file
-        fc.setMultiSelectionEnabled(false);
-        fc.setDialogTitle("Select file to load from");
-        fc.setApproveButtonText("Load Mapping");
-        int returnVal = fc.showOpenDialog(this);
-        if(returnVal == JFileChooser.APPROVE_OPTION) {
-            File savefile=fc.getSelectedFile();
+        File savefile = NativeFileDialogs.chooseOpenFile(this, "Select file to load from");
+        if(savefile != null) {
             if(loadmapfile(savefile)){
                 parent.mapfiles.add(savefile);
                 parent.lookupfiles.add(null);

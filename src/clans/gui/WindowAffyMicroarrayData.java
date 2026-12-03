@@ -344,12 +344,8 @@ public class WindowAffyMicroarrayData extends javax.swing.JFrame {
     
     private void loadmenuitemActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_loadmenuitemActionPerformed
         // load the settings from a file
-        fc.setMultiSelectionEnabled(false);
-        fc.setDialogTitle("Select file to load from");
-        fc.setApproveButtonText("OK");
-        int returnVal = fc.showOpenDialog(this);
-        if(returnVal == JFileChooser.APPROVE_OPTION) {
-            File savefile=fc.getSelectedFile();
+        File savefile = NativeFileDialogs.chooseOpenFile(this, "Select file to load from");
+        if(savefile != null) {
             if(MicroarrayDataHandling.load(savefile,this)<0){
                 javax.swing.JOptionPane.showMessageDialog(this,"ERROR loading data from '"+savefile.getName()+"'");
             }else{
@@ -436,12 +432,8 @@ public class WindowAffyMicroarrayData extends javax.swing.JFrame {
         //add more files to this wtdata element
         int datanum=datalist.getSelectedIndex();
         if(datanum>-1){//if I have an element selected
-            fc.setMultiSelectionEnabled(true);
-            fc.setDialogTitle("Select reference replicates (Wild-type)");
-            fc.setApproveButtonText("ACCEPT REFERENCE (WT)");
-            int returnval=fc.showOpenDialog(this);
-            if(returnval == JFileChooser.APPROVE_OPTION) {
-                File[] addfiles=fc.getSelectedFiles();
+            File[] addfiles = NativeFileDialogs.chooseOpenFiles(this, "Select reference replicates (Wild-type)");
+            if(addfiles != null && addfiles.length > 0) {
                 Replicates myreplicate=(Replicates)datavec.elementAt(datanum);
                 File[] newfiles=new File[myreplicate.replicates+addfiles.length];
                 for(int i=0;i<myreplicate.replicates;i++){
@@ -489,12 +481,8 @@ public class WindowAffyMicroarrayData extends javax.swing.JFrame {
         //add more files to this data element
         int datanum=datalist.getSelectedIndex();
         if(datanum>-1){//if I have an element selected
-            fc.setMultiSelectionEnabled(true);
-            fc.setDialogTitle("Select Data replicates");
-            fc.setApproveButtonText("ACCEPT DATA");
-            int returnval=fc.showOpenDialog(this);
-            if(returnval == JFileChooser.APPROVE_OPTION) {
-                File[] addfiles=fc.getSelectedFiles();
+            File[] addfiles = NativeFileDialogs.chooseOpenFiles(this, "Select Data replicates");
+            if(addfiles != null && addfiles.length > 0) {
                 Replicates myreplicate=(Replicates)datavec.elementAt(datanum);
                 File[] newfiles=new File[myreplicate.replicates+addfiles.length];
                 for(int i=0;i<myreplicate.replicates;i++){
@@ -538,12 +526,8 @@ public class WindowAffyMicroarrayData extends javax.swing.JFrame {
     
     private void adddatabuttonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_adddatabuttonActionPerformed
         // add a list of files to datavec
-        fc.setMultiSelectionEnabled(true);
-        fc.setDialogTitle("Select Data replicates");
-        fc.setApproveButtonText("ACCEPT DATA");
-        int returnval=fc.showOpenDialog(this);
-        if(returnval == JFileChooser.APPROVE_OPTION) {
-            File[] addfiles=fc.getSelectedFiles();
+        File[] addfiles = NativeFileDialogs.chooseOpenFiles(this, "Select Data replicates");
+        if(addfiles != null && addfiles.length > 0) {
             Replicates myreplicate=new Replicates();
             myreplicate.replicate=addfiles;
             myreplicate.replicates=addfiles.length;
@@ -562,16 +546,12 @@ public class WindowAffyMicroarrayData extends javax.swing.JFrame {
             //System.out.println("myname="+myname);
             myreplicate.name=myname;
             //now get the corresponding wild-type
-            fc.setDialogTitle("Select reference replicates (Wild-type)");
-            fc.setApproveButtonText("ACCEPT REFERENCE (WT)");
-            if(wtfiles!=null){
-                //set as preselected the last selected wild-type files
-                fc.setSelectedFiles(wtfiles);
+            if(wtfiles!=null && wtfiles.length>0 && wtfiles[0].getParentFile()!=null){
+                NativeFileDialogs.setLastDirectory(wtfiles[0].getParentFile());
             }
-            returnval=fc.showOpenDialog(this);
-            if(returnval == JFileChooser.APPROVE_OPTION){
+            addfiles = NativeFileDialogs.chooseOpenFiles(this, "Select reference replicates (Wild-type)");
+            if(addfiles != null && addfiles.length > 0){
                 //now get the correcponding wild-type data
-                addfiles=fc.getSelectedFiles();
                 wtfiles=addfiles;
                 myreplicate.wtreplicate=addfiles;
                 myreplicate.wtreplicates=addfiles.length;
