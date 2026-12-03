@@ -1,6 +1,6 @@
 \section{Complete Graphical User Interface (GUI) Reference}
 
-The main CLANS window places the interactive 2D/3D \code{DrawArea} canvas in the center, a 5-menu bar at the top (\ui{File}, \ui{Misc}, \ui{Draw}, \ui{Windows}, \ui{Help}), and a modernized \textbf{4$\times$5 control bar} at the bottom styled with \code{material-ui-swing} (\code{MaterialLiteTheme}).
+The main CLANS window places the framed white 2D/3D \code{DrawArea} artboard in the center (with top-right floating \ui{Round: N} and clickable \ui{CPU}/\ui{GPU} HUD pills), a 5-menu bar at the top (\ui{File}, \ui{Misc}, \ui{Draw}, \ui{Windows}, \ui{Help}), and a scrollable right-hand \textbf{Inspector} sidebar styled with \code{FlatLaf 3.8} (Light default with live Dark theme switching).
 
 \subsection{Mouse Navigation, Keyboard Modifiers \& Scroll Gestures}
 All 3D rotation, translation, selection, and dragging operations depend on cursor location and whether \ui{Select / Move} is in \code{select/MOVE} (default) or \code{SELECT/move} mode:
@@ -22,38 +22,34 @@ Drag inside canvas (\code{SELECT} mode) & Draws a selection rectangle and marks 
 \end{tabularx}
 \end{KeepTableTogether}
 
-\subsection{Bottom 4$\times$5 Toolbar Controls \& Semantic Run Button}
-In addition to the classic 3 rows of navigation and threshold controls, the bottom grid now promotes the 6 core Fruchterman--Reingold physics parameters (\code{maxmove} in Row~2 plus all 5 force parameters in Row~4) directly onto the main window. Parameter edits in any toolbar text field commit immediately on \code{Enter/Return} or focus loss.
+\subsection{Right-Hand Inspector Sidebar, Floating Viewport HUD \& Theme Toggle}
+Rather than crowding the bottom of the frame, all layout, filtering, display, and Fruchterman--Reingold force parameters live in a scrollable right-hand \textbf{Inspector} sidebar (\code{InspectorPanel}), while the top-right corner of the graph viewport floats a \ui{Round: N} status pill next to a clickable \ui{CPU} (blue) / \ui{GPU} (orange) pill (\code{ViewportHudPanel}). A sun/moon button in the Inspector header (and \ui{Draw $\rightarrow$ Dark theme}) toggles live between \code{FlatMacLightLaf} (default) and \code{FlatMacDarkLaf}. Parameter edits in any Inspector spinner commit immediately on Enter, spinner step, or focus loss.
 
 \begin{KeepTableTogether}
 \scriptsize
 \begin{tabularx}{\textwidth}{L{3.5cm} L{2.1cm} Y}
 \toprule
-\thead{Control} & \thead{Grid / Shortcut} & \thead{Function \& Operational Consequence} \\
+\thead{Control} & \thead{Section / Shortcut} & \thead{Function \& Operational Consequence} \\
 \midrule
-\ui{Initialize} & Row 1, Col 1 & Resets round count to \code{0}, cooling to \code{1.0}, rotation matrix to identity, randomizes sequence coordinates, and recomputes attractions from raw HSPs. \\
-\ui{Start run / Stop / Resume} & Row 1, Col 2 (\code{Alt+S}) & Toggles layout computation with semantic states: \textcolor{Navy}{\textbf{Blue (Start run)}} before round~1 or after Initialize; \textcolor{Amber}{\textbf{Red (Stop / STOP (k/N))}} while running; \textcolor{Teal}{\textbf{Green (Resume / DONE)}} when paused/finished; slate grey when empty. \\
-\ui{Round Counter} & Row 1, Col 3 & Read-only counter showing completed iterations (\code{Round: k}), safely coalesced on the EDT. \\
-\ui{Show selected} & Row 1, Col 4 (\code{Alt+O}) & Opens the \ui{Selected Sequences} list browser (shows all sequences if none are selected). \\
-\ui{select/MOVE | SELECT/move} & Row 1, Col 5 (\code{Alt+V}) & Toggles mouse drag behavior between 3D camera rotation/pan and rectangular selection. \\
+\ui{Initialize} & Primary (\code{Alt+I}) & Resets round count to \code{0}, cooling to \code{1.0}, rotation matrix to identity, randomizes sequence coordinates, and recomputes attractions from raw HSPs. \\
+\ui{Start run / Stop / Resume} & Primary (\code{Alt+S}) & Toggles layout computation with semantic states: \textcolor{Navy}{\textbf{Blue (Start run)}} before round~1 or after Initialize; \textcolor{Amber}{\textbf{Red (Stop / STOP (k/N))}} while running; \textcolor{Teal}{\textbf{Green (Resume / DONE)}} when paused/finished; grey when empty. \\
+\ui{Round \& CPU/GPU HUD Pills} & Viewport Top-Right & Displays live iteration counter (\code{Round: k}) with active status dot, alongside a clickable \ui{CPU}/\ui{GPU} pill that pauses safely, transfers structures to CPU/GPU, and updates state cleanly. \\
+\ui{Show Selected} & Navigation (\code{Alt+O}) & Opens the \ui{Selected Sequences} list browser (shows all sequences if none are selected). \\
+\ui{Select | Move} & Navigation (\code{Alt+V}) & Segmented control switching mouse drag behavior between 3D camera rotation/pan and rectangular selection. \\
 \midrule
-\ui{Use p-values better than:} & Row 2, Col 1 (\code{Alt+B}) & Applies the numeric E/P-value (or score) cutoff typed in Col~2, rebuilding active edges and repainting. \\
-\ui{Threshold Text Field} & Row 2, Col 2 & Accepts integer, decimal, or scientific notation (e.g., \code{1e-20}); press Enter or click Col~1 to commit. \\
-\ui{Worst Blast E-value Field} & Row 2, Col 3 & Read-only readout displaying the highest (least significant) E/P-value in the loaded HSP dataset. \\
-\ui{Select All / Clear Selection} & Row 2, Col 4 (\code{Alt+A}) & Selects all sequences when empty, or clears the active selection when $\ge 1$ sequence is selected. \\
-\ui{maxmove:} & Row 2, Col 5 & Live Fruchterman--Reingold step-size clamp \& repulsion scaler (default \code{0.01}, modernized from \code{0.1}). \\
+\ui{P-values better than} & Filter (\code{Alt+B}) & Full-width input field with inline apply button; displays the active worst cutoff caption underneath (\code{Active worst: ...}). \\
+\ui{Select All / Clear Selection} & Navigation (\code{Alt+A}) & Selects all sequences when empty, or clears the active selection when $\ge 1$ sequence is selected. \\
+\ui{Max move} & Physics (3$\times$2) & Live Fruchterman--Reingold step-size clamp \& repulsion scaler spinner (default \code{0.01}). \\
 \midrule
-\ui{show names} & Row 3, Col 1 (\code{Alt+N}) & Draws sequence FASTA headers next to nodes (warning: slows rendering above $5{,}000$ sequences). \\
-\ui{show numbers} & Row 3, Col 2 (\code{Alt+U}) & Draws numeric 0-based sequence indices next to every vertex. \\
-\ui{show connections} & Row 3, Col 3 (\code{Alt+T}) & Renders edge lines passing the cutoff, shaded/alpha-blended by active color scaling scheme. \\
-\ui{Zoom on selected / Show all} & Row 3, Col 4 (\code{Alt+Z}) & Frames the camera tightly onto $\ge 2$ selected sequences without altering physics; toggles back to \ui{Show all}. \\
-\ui{Reset Zoom} & Row 3, Col 5 & Resets zoom factor to \code{1.0} and centers the visible graph. \\
+\ui{Show names} & Display (\code{Alt+N}) & Draws sequence FASTA headers next to nodes (warning: slows rendering above $5{,}000$ sequences). \\
+\ui{Show numbers} & Display (\code{Alt+U}) & Draws numeric 0-based sequence indices next to every vertex. \\
+\ui{Show connections} & Display (\code{Alt+T}) & Renders edge lines passing the cutoff, shaded/alpha-blended by active color scaling scheme. \\
+\ui{Zoom selected / Show all} & Navigation (\code{Alt+Z}) & Frames the camera tightly onto $\ge 2$ selected sequences without altering physics; toggles back to \ui{Show all}. \\
+\ui{Reset Zoom} & Navigation & Resets zoom factor to \code{1.0} and centers the visible graph. \\
 \midrule
-\ui{Attract val:} & Row 4, Col 1 & Linear attraction spring multiplier (\code{attfactor}, default \code{10.0}). \\
-\ui{Attract exp:} & Row 4, Col 2 & Integer attraction distance exponent (\code{attvalpow} = $p_{\text{att}}$, default \code{1}). \\
-\ui{Repulse val:} & Row 4, Col 3 & Linear all-pairs repulsion multiplier (\code{repfactor}, default \code{5.0} in GUI / \code{0.5} in CLI). \\
-\ui{Repulse exp:} & Row 4, Col 4 & Integer repulsion distance exponent (\code{repvalpow} = $p_{\text{rep}}$, default \code{1}). \\
-\ui{Min attract:} & Row 4, Col 5 & Harmonic restoring pull toward origin $(0,0,0)$ (\code{minattract}, default \code{1.0}). \\
+\ui{Attract val / exp} & Physics (3$\times$2) & Linear attraction spring multiplier (\code{attfactor}, default \code{10.0}) and distance exponent (\code{attvalpow}, default \code{1}). \\
+\ui{Repulse val / exp} & Physics (3$\times$2) & All-pairs repulsion multiplier (\code{repfactor}, default \code{5.0} GUI / \code{0.5} CLI) and distance exponent (\code{repvalpow}, default \code{1}). \\
+\ui{Min attract} & Physics (3$\times$2) & Harmonic restoring pull toward origin $(0,0,0)$ (\code{minattract}, default \code{1.0}). \\
 \bottomrule
 \end{tabularx}
 \end{KeepTableTogether}

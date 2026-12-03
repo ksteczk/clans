@@ -100,7 +100,9 @@ public class DialogGenerateImage extends JDialog {
         add(previewPanel, BorderLayout.CENTER);
 
         JPanel controlsWrapper = new JPanel(new BorderLayout(8, 8));
-        controlsWrapper.setBorder(BorderFactory.createEmptyBorder(10, 8, 10, 12));
+        controlsWrapper.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 1, 0, 0, ModernUiTheme.getBorderColor()),
+                BorderFactory.createEmptyBorder(10, 10, 10, 12)));
         controlsWrapper.setPreferredSize(new Dimension(350, 560));
 
         JPanel form = new JPanel(new GridBagLayout());
@@ -277,7 +279,7 @@ public class DialogGenerateImage extends JDialog {
         row++;
 
         outputSizeLabel = new JLabel(" ");
-        outputSizeLabel.setForeground(new Color(90, 96, 106));
+        outputSizeLabel.setForeground(ModernUiTheme.getTextMuted());
         outputSizeLabel.setFont(outputSizeLabel.getFont().deriveFont(Math.max(10f, outputSizeLabel.getFont().getSize2D() - 1f)));
         gbc.gridx = 0;
         gbc.gridy = row;

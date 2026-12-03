@@ -252,23 +252,23 @@ public class CliAndBlastUnitTest {
     }
 
     @Test
-    public void materialLookAndFeelInstallsAndStylesToolbarComponents() throws Exception {
+    public void flatLafLightAndDarkThemesInstallStyleButtonsAndIconsCleanly() throws Exception {
         final Throwable[] failure = new Throwable[1];
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             try {
                 clans.gui.ModernUiTheme.installOnce();
-                assertTrue(clans.gui.ModernUiTheme.isMaterialActive(),
-                        "MaterialLookAndFeel should be active");
-                assertEquals("mdlaf.MaterialLookAndFeel",
+                clans.gui.ModernUiTheme.setDarkMode(false, false);
+                assertTrue(clans.gui.ModernUiTheme.isFlatLafActive(),
+                        "FlatLaf should be active");
+                assertFalse(clans.gui.ModernUiTheme.isDarkMode(),
+                        "Light mode should be active by default");
+                assertEquals("com.formdev.flatlaf.themes.FlatMacLightLaf",
                         javax.swing.UIManager.getLookAndFeel().getClass().getName());
 
-                javax.swing.JPanel bar = new javax.swing.JPanel();
-                javax.swing.JMenuBar menuBar = new javax.swing.JMenuBar();
-                javax.swing.JButton primary = new javax.swing.JButton("Run");
-                javax.swing.JButton secondary = new javax.swing.JButton("Stop");
-                javax.swing.JCheckBox check = new javax.swing.JCheckBox("Cluster");
-                javax.swing.JTextField field = new javax.swing.JTextField("100");
-                clans.gui.ModernUiTheme.styleControlBar(bar, menuBar);
+                javax.swing.JButton primary = new javax.swing.JButton("Start run");
+                javax.swing.JButton secondary = new javax.swing.JButton("Initialize");
+                javax.swing.JCheckBox check = new javax.swing.JCheckBox("Show names");
+                javax.swing.JTextField field = new javax.swing.JTextField("0.1");
                 clans.gui.ModernUiTheme.styleToolbarButton(primary, true);
                 clans.gui.ModernUiTheme.styleToolbarButton(secondary, false);
                 clans.gui.ModernUiTheme.styleCheckBox(check);
@@ -277,27 +277,73 @@ public class CliAndBlastUnitTest {
                 clans.gui.ModernUiTheme.styleRunStateButton(primary, clans.gui.ModernUiTheme.RunButtonState.START);
                 assertEquals(clans.gui.ModernUiTheme.ACCENT_BLUE, primary.getBackground());
                 assertEquals(java.awt.Color.WHITE, primary.getForeground());
-                assertPaintedRgb(primary, 120, 32, clans.gui.ModernUiTheme.ACCENT_BLUE.getRGB());
+                assertPaintedRgb(primary, 140, 32, clans.gui.ModernUiTheme.ACCENT_BLUE.getRGB());
 
                 clans.gui.ModernUiTheme.styleRunStateButton(primary, clans.gui.ModernUiTheme.RunButtonState.STOP);
                 assertEquals(clans.gui.ModernUiTheme.ACCENT_RED, primary.getBackground());
                 assertEquals(java.awt.Color.WHITE, primary.getForeground());
-                assertPaintedRgb(primary, 120, 32, clans.gui.ModernUiTheme.ACCENT_RED.getRGB());
+                assertPaintedRgb(primary, 140, 32, clans.gui.ModernUiTheme.ACCENT_RED.getRGB());
 
                 clans.gui.ModernUiTheme.styleRunStateButton(primary, clans.gui.ModernUiTheme.RunButtonState.RESUME);
                 primary.setEnabled(false);
-                assertPaintedRgb(primary, 120, 32, clans.gui.ModernUiTheme.DISABLED_BG.getRGB());
+                assertPaintedRgb(primary, 140, 32, clans.gui.ModernUiTheme.getDisabledBg().getRGB());
                 primary.setEnabled(true);
                 assertEquals(clans.gui.ModernUiTheme.ACCENT_GREEN, primary.getBackground());
                 assertEquals(java.awt.Color.WHITE, primary.getForeground());
-                assertPaintedRgb(primary, 120, 32, clans.gui.ModernUiTheme.ACCENT_GREEN.getRGB());
-                assertTrue(clans.gui.WindowAbout.buildAboutText().contains("material-ui-swing"));
+                assertPaintedRgb(primary, 140, 32, clans.gui.ModernUiTheme.ACCENT_GREEN.getRGB());
+
+                // Build InspectorPanel & ViewportHudPanel and switch to Dark theme live
+                clans.gui.InspectorPanel inspector = new clans.gui.InspectorPanel(
+                        new javax.swing.JButton("Initialize"),
+                        primary,
+                        new javax.swing.JToggleButton("Select"),
+                        new javax.swing.JButton("Zoom selected"),
+                        new javax.swing.JButton("Reset Zoom"),
+                        new javax.swing.JButton("Select All"),
+                        new javax.swing.JButton("Show Selected"),
+                        new javax.swing.JButton("Apply"),
+                        field,
+                        check,
+                        new javax.swing.JCheckBox("Show numbers"),
+                        new javax.swing.JCheckBox("Show connections"),
+                        () -> {},
+                        () -> {});
+                javax.swing.JPanel dummyCanvas = new javax.swing.JPanel();
+                clans.gui.ViewportHudPanel hud = new clans.gui.ViewportHudPanel(dummyCanvas, () -> {});
+                hud.setSize(600, 400);
+                hud.doLayout();
+                hud.setRoundText("Round: 42");
+                assertEquals("Round: 42", hud.getRoundText());
+                hud.setGpuState(true, "GPU ready");
+                assertTrue(hud.isGpuState());
+
+                clans.gui.ModernUiTheme.setDarkMode(true, false);
+                assertTrue(clans.gui.ModernUiTheme.isDarkMode());
+                assertEquals("com.formdev.flatlaf.themes.FlatMacDarkLaf",
+                        javax.swing.UIManager.getLookAndFeel().getClass().getName());
+                inspector.refreshTheme();
+
+                // Verify all Feather-style vector icons paint cleanly
+                java.awt.image.BufferedImage iconImg = new java.awt.image.BufferedImage(
+                        24, 24, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                java.awt.Graphics2D ig = iconImg.createGraphics();
+                try {
+                    for (clans.gui.StudioIcons.Kind kind : clans.gui.StudioIcons.Kind.values()) {
+                        clans.gui.StudioIcons.of(kind, 16).paintIcon(inspector, ig, 2, 2);
+                    }
+                } finally {
+                    ig.dispose();
+                }
+
+                // Restore Light theme default
+                clans.gui.ModernUiTheme.setDarkMode(false, false);
+                assertTrue(clans.gui.WindowAbout.buildAboutText().contains("FlatLaf"));
             } catch (Throwable t) {
                 failure[0] = t;
             }
         });
         if (failure[0] != null) {
-            throw new AssertionError("Material UI setup failed", failure[0]);
+            throw new AssertionError("FlatLaf UI setup failed", failure[0]);
         }
     }
 

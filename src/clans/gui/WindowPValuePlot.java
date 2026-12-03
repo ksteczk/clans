@@ -75,7 +75,8 @@ public class WindowPValuePlot extends javax.swing.JDialog {
 
         getContentPane().add(drawpanel, java.awt.BorderLayout.CENTER);
 
-        buttonpanel.setLayout(new java.awt.GridLayout(1, 0));
+        buttonpanel.setLayout(new java.awt.GridLayout(1, 4, 8, 0));
+        buttonpanel.setBorder(javax.swing.BorderFactory.createEmptyBorder(8, 10, 8, 10));
 
         minlabel.setText("min P-val");
         buttonpanel.add(minlabel);

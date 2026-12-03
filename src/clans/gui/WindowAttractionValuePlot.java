@@ -67,7 +67,8 @@ public class WindowAttractionValuePlot extends javax.swing.JDialog {
 
         getContentPane().add(drawpanel, java.awt.BorderLayout.CENTER);
 
-        buttonpanel.setLayout(new java.awt.GridLayout());
+        buttonpanel.setLayout(new java.awt.GridLayout(1, 4, 8, 0));
+        buttonpanel.setBorder(javax.swing.BorderFactory.createEmptyBorder(8, 10, 8, 10));
 
         minlabel.setText("min attval");
         buttonpanel.add(minlabel);

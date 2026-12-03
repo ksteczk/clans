@@ -1239,19 +1239,26 @@ public class WindowEditGroups extends javax.swing.JFrame {
          */
         private void set_foreground_and_background_colors(SequenceGroup group, Color default_background_color,
                 boolean isSelected) {
-            // set foreground color
-            if (colornamescheckbox.isSelected()) {
-                setForeground(group.color);
-            } else {
-                setForeground(myforeground);
-            }
-
-            // set background color
+            // set background and foreground color
             if (isSelected) {
                 setBackground(default_background_color);
+                if (!colornamescheckbox.isSelected()) {
+                    Color selFg = javax.swing.UIManager.getColor("List.selectionForeground");
+                    setForeground(selFg != null ? selFg : Color.WHITE);
+                } else {
+                    setForeground(group.color);
+                }
             } else {
+                if (colornamescheckbox.isSelected()) {
+                    setForeground(group.color);
+                } else {
+                    setForeground(myforeground);
+                }
                 if (highlight_groups_with_selected_sequences.isSelected() && group_contains_selected_sequences(group)) {
                     setBackground(new Color(189, 252, 201));
+                    if (!colornamescheckbox.isSelected()) {
+                        setForeground(ModernUiTheme.LIGHT_TEXT_PRIMARY);
+                    }
                 } else {
                     setBackground(mybackground);
                 }

@@ -123,7 +123,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 		consumeDataDuringConstruction();
 
 		textfield_threshold_value.setText(String.valueOf(data.pvalue_threshold));
-		textfield_info_min_blast_evalue.setText(String.valueOf(data.pvalue_threshold));
+		setWorstFilterDisplay(String.valueOf(data.pvalue_threshold));
 
 		// now initialize the stuff
 		mousestart[0] = 0;
@@ -185,7 +185,10 @@ public class ProgramWindow extends javax.swing.JFrame {
 		}
 		SwingUtilities.invokeLater(() -> {
 			try {
-				roundsCompletedTextfield.setText("Round: " + latestRoundForUi.get());
+				if (viewportHudPanel != null) {
+					viewportHudPanel.setRoundText("Round: " + latestRoundForUi.get());
+					viewportHudPanel.setComputing(isComputing());
+				}
 				String coolText = latestCoolTextForUi;
 				if (coolText != null && options_window != null) {
 					options_window.currcoolfield.setText(coolText);
@@ -310,31 +313,19 @@ public class ProgramWindow extends javax.swing.JFrame {
 	 * Initializes the GUI elements. This is called from the constructor.
 	 */
 	private void initializeGuiComponents() {
-		// graphpanelxx = new javax.swing.JPanel();
-		drawbuttonpanel = new javax.swing.JPanel();
-
 		initializeButton = new javax.swing.JButton();
 		startStopResumeButton = new javax.swing.JButton();
-		roundsCompletedTextfield = new javax.swing.JTextField();
-		
+
 		showSelectedButton = new javax.swing.JButton();
 		selectionOrMovementModeButton = new javax.swing.JToggleButton();
 		setThresholdButton = new javax.swing.JButton();
 		textfield_threshold_value = new javax.swing.JTextField();
-		textfield_info_min_blast_evalue = new javax.swing.JTextField();
 		selectionButton = new javax.swing.JButton();
 		showSequenceNamesCheckbox = new javax.swing.JCheckBox();
 		showSequenceNumbersCheckbox = new javax.swing.JCheckBox();
 		showConnectionsCheckbox = new javax.swing.JCheckBox();
 		zoomOnSelectedButton = new javax.swing.JButton();
 		resetZoomButton = new javax.swing.JButton();
-
-		maxmoveToolbarField = new javax.swing.JTextField();
-		attFactorToolbarField = new javax.swing.JTextField();
-		attExpToolbarField = new javax.swing.JTextField();
-		repFactorToolbarField = new javax.swing.JTextField();
-		repExpToolbarField = new javax.swing.JTextField();
-		minAttractToolbarField = new javax.swing.JTextField();
 		
 		jMenuBar1 = new javax.swing.JMenuBar();
 		menu_file = new javax.swing.JMenu();
@@ -410,7 +401,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 			}
 		});
 
-		final Dimension initial_size = new Dimension(640, 480);
+		final Dimension initial_size = new Dimension(780, 580);
 		draw_area.setPreferredSize(initial_size);
 		draw_area.setSize(initial_size);
 
@@ -437,7 +428,19 @@ public class ProgramWindow extends javax.swing.JFrame {
 		});
 		
 		draw_area.setLayout(new javax.swing.BoxLayout(draw_area, javax.swing.BoxLayout.LINE_AXIS));
-		getContentPane().add(draw_area, java.awt.BorderLayout.CENTER);
+		viewportHudPanel = new ViewportHudPanel(draw_area, new Runnable() {
+			@Override
+			public void run() {
+				toggleGpuAccelerationFromHud();
+			}
+		});
+		artboardBorderPanel = new javax.swing.JPanel(new java.awt.BorderLayout());
+		artboardBorderPanel.setBackground(java.awt.Color.WHITE);
+		artboardBorderPanel.add(viewportHudPanel, java.awt.BorderLayout.CENTER);
+		viewportWrapperPanel = new javax.swing.JPanel(new java.awt.BorderLayout());
+		viewportWrapperPanel.setBorder(javax.swing.BorderFactory.createEmptyBorder(8, 8, 8, 4));
+		viewportWrapperPanel.add(artboardBorderPanel, java.awt.BorderLayout.CENTER);
+		getContentPane().add(viewportWrapperPanel, java.awt.BorderLayout.CENTER);
 
 		initializeButton.setText("Initialize");
 		initializeButton.setToolTipText("Initialize the graph positions");
@@ -474,13 +477,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 		});
 		updateSelectionOrMovementModeButtonLabel();
 
-		roundsCompletedTextfield.setEditable(false);
-		roundsCompletedTextfield.setText("0");
-		roundsCompletedTextfield.setFont(getContentPane().getFont().deriveFont(Font.BOLD));
-		roundsCompletedTextfield.setToolTipText("rounds completed since last initialization");
-		roundsCompletedTextfield.setHorizontalAlignment(JTextField.CENTER);
-
-		setThresholdButton.setText("Use p-values better than:");
+		setThresholdButton.setText("P-values better than");
 		setThresholdButton.setMnemonic(KeyEvent.VK_B);
 		setThresholdButton.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
@@ -494,10 +491,6 @@ public class ProgramWindow extends javax.swing.JFrame {
 				confirmedThresholdTextfieldValue();
 			}
 		});
-
-		textfield_info_min_blast_evalue.setEditable(false);
-		textfield_info_min_blast_evalue.setText("1");
-		textfield_info_min_blast_evalue.setToolTipText("evalue limit used for blast");
 
 		updateSelectionButtonLabel();
 		selectionButton.setMnemonic(KeyEvent.VK_A);
@@ -550,73 +543,42 @@ public class ProgramWindow extends javax.swing.JFrame {
 		});
 
 		informAboutZoomChange();
-		
-		// we manage the buttons here so it becomes easier to change their layout
-		ModernUiTheme.styleControlBar(drawbuttonpanel, jMenuBar1);
-		ModernUiTheme.styleToolbarButton(initializeButton, false);
-		updateStartStopResumeButtonLabel();
-		ModernUiTheme.styleTextField(roundsCompletedTextfield, true);
-		ModernUiTheme.styleToolbarButton(showSelectedButton, false);
-		ModernUiTheme.styleToolbarButton(selectionOrMovementModeButton, false);
-		ModernUiTheme.styleToolbarButton(setThresholdButton, false);
+
+		inspectorPanel = new InspectorPanel(
+				initializeButton,
+				startStopResumeButton,
+				selectionOrMovementModeButton,
+				zoomOnSelectedButton,
+				resetZoomButton,
+				selectionButton,
+				showSelectedButton,
+				setThresholdButton,
+				textfield_threshold_value,
+				showSequenceNamesCheckbox,
+				showSequenceNumbersCheckbox,
+				showConnectionsCheckbox,
+				new Runnable() {
+					@Override
+					public void run() {
+						applyMainToolbarParamsToModel(false);
+					}
+				},
+				new Runnable() {
+					@Override
+					public void run() {
+						setDarkThemeEnabled(!ModernUiTheme.isDarkMode());
+					}
+				});
+
+		inspectorScrollPane = inspectorPanel.wrapInScrollPane();
+		getContentPane().add(inspectorScrollPane, java.awt.BorderLayout.EAST);
+
 		ModernUiTheme.styleTextField(textfield_threshold_value, false);
-		ModernUiTheme.styleTextField(textfield_info_min_blast_evalue, true);
-		ModernUiTheme.styleToolbarButton(selectionButton, false);
-		ModernUiTheme.styleCheckBox(showSequenceNamesCheckbox);
-		ModernUiTheme.styleCheckBox(showSequenceNumbersCheckbox);
-		ModernUiTheme.styleCheckBox(showConnectionsCheckbox);
-		ModernUiTheme.styleToolbarButton(zoomOnSelectedButton, false);
-		ModernUiTheme.styleToolbarButton(resetZoomButton, false);
-
-		// row 1
-		drawbuttonpanel.add(initializeButton);
-		drawbuttonpanel.add(startStopResumeButton);
-		drawbuttonpanel.add(roundsCompletedTextfield);
-		drawbuttonpanel.add(showSelectedButton);
-		drawbuttonpanel.add(selectionOrMovementModeButton);
-				
-		// row 2
-		drawbuttonpanel.add(setThresholdButton);
-		drawbuttonpanel.add(textfield_threshold_value);
-		drawbuttonpanel.add(textfield_info_min_blast_evalue);
-		drawbuttonpanel.add(selectionButton);
-		drawbuttonpanel.add(createCompactParamCell(
-				"maxmove:",
-				"Maximum distance a node can move per round",
-				maxmoveToolbarField));
-		
-		// row 3
-		drawbuttonpanel.add(showSequenceNamesCheckbox);
-		drawbuttonpanel.add(showSequenceNumbersCheckbox);
-		drawbuttonpanel.add(showConnectionsCheckbox);
-		drawbuttonpanel.add(zoomOnSelectedButton);
-		drawbuttonpanel.add(resetZoomButton);
-
-		// row 4 (Fruchterman-Reingold force parameters)
-		drawbuttonpanel.add(createCompactParamCell(
-				"Attract val:",
-				"Attraction factor (attfactor)",
-				attFactorToolbarField));
-		drawbuttonpanel.add(createCompactParamCell(
-				"Attract exp:",
-				"Attraction distance exponent (attvalpow)",
-				attExpToolbarField));
-		drawbuttonpanel.add(createCompactParamCell(
-				"Repulse val:",
-				"Repulsion factor (repfactor)",
-				repFactorToolbarField));
-		drawbuttonpanel.add(createCompactParamCell(
-				"Repulse exp:",
-				"Repulsion distance exponent (repvalpow)",
-				repExpToolbarField));
-		drawbuttonpanel.add(createCompactParamCell(
-				"Min attract:",
-				"Minimum attraction to origin (minattract)",
-				minAttractToolbarField));
-
+		updateStartStopResumeButtonLabel();
+		updateHudComputeModeState();
 		syncMainToolbarParamsFromModel();
-		
-		getContentPane().add(drawbuttonpanel, java.awt.BorderLayout.SOUTH);
+		refreshThemeDecorations();
+		ModernUiTheme.addThemeChangeListener(themeChangeListener);
 
 		menu_file.setText("File");
 		menu_file.setMnemonic(KeyEvent.VK_F);
@@ -1052,6 +1014,15 @@ public class ProgramWindow extends javax.swing.JFrame {
 		});
 		menu_draw.add(stereoanglemenuitem);
 
+		darkThemeCheckboxMenuItem = new javax.swing.JCheckBoxMenuItem("Dark theme", ModernUiTheme.isDarkMode());
+		darkThemeCheckboxMenuItem.addActionListener(new java.awt.event.ActionListener() {
+			public void actionPerformed(java.awt.event.ActionEvent evt) {
+				setDarkThemeEnabled(darkThemeCheckboxMenuItem.isSelected());
+			}
+		});
+		menu_draw.addSeparator();
+		menu_draw.add(darkThemeCheckboxMenuItem);
+
 		jMenuBar1.add(menu_draw);
 
 		menu_windows.setText("Windows");
@@ -1239,7 +1210,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 			data.usescval = true;
 
 			data.pvalue_threshold = data.scval;
-			setThresholdButton.setText("Use SC-vals better than");
+			setFilterPromptText("SC-vals better than");
 			textfield_threshold_value.setText("0");
 			evalueitem.setText("SC-value plot");
 			attvalcompcheckbox.setSelected(false);
@@ -1647,8 +1618,8 @@ public class ProgramWindow extends javax.swing.JFrame {
 	 *            If true all buttons will be enabled, if false disabled.
 	 */
 	private void modifyControlButtonsEnabled(boolean enabled) {
-		for (int i = 0; i < drawbuttonpanel.getComponentCount(); i++) {
-			drawbuttonpanel.getComponent(i).setEnabled(enabled);
+		if (inspectorPanel != null) {
+			inspectorPanel.setControlsEnabled(enabled);
 		}
 
 		informAboutZoomChange();
@@ -2067,7 +2038,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 				data.orgattvals = null;
 				data.attractionValues = saveddata.attvals;
 				data.attractionValues = saveddata.attvals;
-				setThresholdButton.setText("Use Attraction values better than");
+				setFilterPromptText("Attraction values better than");
 				textfield_threshold_value.setText("0");
 				data.elements = data.sequence_names.length;
 				// now symmetrize and normalize the attvals to range from -1 to +1
@@ -2100,7 +2071,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 				// repaint = null;
 				data.pvalue_threshold = 1;
 				textfield_threshold_value.setText("1");
-				textfield_info_min_blast_evalue.setText("1");
+				setWorstFilterDisplay("1");
 			} else {// if the data had errors
 				JOptionPane.showMessageDialog(this, "Error reading data", "Error reading", JOptionPane.ERROR_MESSAGE);
 				return;
@@ -2187,6 +2158,76 @@ public class ProgramWindow extends javax.swing.JFrame {
 		if (restartComputation) {
 			startComputation();
 		}
+		updateHudComputeModeState();
+	}
+
+	private void toggleGpuAccelerationFromHud() {
+		boolean targetGpu = !(data != null && data.frEngine != null
+				? data.frEngine.isUseGpu()
+				: FruchtermanReingoldEngine.useGpuDefault);
+		if (useGpuCheckboxMenuItem != null) {
+			useGpuCheckboxMenuItem.setSelected(targetGpu);
+		}
+		toggleGpuAcceleration();
+	}
+
+	private void updateHudComputeModeState() {
+		boolean gpuActive = (data != null && data.frEngine != null)
+				? data.frEngine.isUseGpu()
+				: FruchtermanReingoldEngine.useGpuDefault;
+		if (viewportHudPanel != null) {
+			String tooltip;
+			if (gpuActive) {
+				String dev = CudaFruchtermanReingold.getDeviceName();
+				tooltip = "Using CUDA GPU" + (dev != null ? " (" + dev + ")" : "") + " — click to switch to CPU";
+			} else {
+				int threads = (data != null) ? Math.max(1, data.cpu) : 1;
+				tooltip = "Using CPU (" + threads + " threads) — click to switch to CUDA GPU";
+			}
+			viewportHudPanel.setGpuState(gpuActive, tooltip);
+		}
+	}
+
+	private void setDarkThemeEnabled(boolean dark) {
+		ModernUiTheme.setDarkMode(dark);
+		refreshThemeDecorations();
+	}
+
+	private void refreshThemeDecorations() {
+		if (darkThemeCheckboxMenuItem != null) {
+			darkThemeCheckboxMenuItem.setSelected(ModernUiTheme.isDarkMode());
+		}
+		if (viewportWrapperPanel != null) {
+			viewportWrapperPanel.setBackground(ModernUiTheme.getWindowBg());
+		}
+		if (artboardBorderPanel != null) {
+			artboardBorderPanel.setBorder(javax.swing.BorderFactory.createLineBorder(ModernUiTheme.getBorderColor(), 1));
+		}
+		if (inspectorPanel != null) {
+			inspectorPanel.refreshTheme();
+		}
+		updateStartStopResumeButtonLabel();
+	}
+
+	private void setFilterPromptText(String text) {
+		if (setThresholdButton != null) {
+			setThresholdButton.setText(text);
+		}
+		if (inspectorPanel != null) {
+			inspectorPanel.setFilterPrompt(text);
+		}
+	}
+
+	private void setWorstFilterDisplay(String value) {
+		if (inspectorPanel != null) {
+			inspectorPanel.setWorstFilterValue(value);
+		}
+	}
+
+	@Override
+	public void dispose() {
+		ModernUiTheme.removeThemeChangeListener(themeChangeListener);
+		super.dispose();
 	}
 
 	/**
@@ -3334,10 +3375,9 @@ public class ProgramWindow extends javax.swing.JFrame {
 	 * Based on the GUI state, updates the select/move button label.
 	 */
 	private void updateSelectionOrMovementModeButtonLabel() {
-		if (selectionOrMovementModeButton.isSelected()) {
-			selectionOrMovementModeButton.setText("SELECT/move");
-		} else {
-			selectionOrMovementModeButton.setText("select/MOVE");
+		selectionOrMovementModeButton.setText("Select");
+		if (inspectorPanel != null) {
+			inspectorPanel.syncNavigationMode(selectionOrMovementModeButton.isSelected());
 		}
 	}
 	
@@ -3385,7 +3425,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 			zoomOnSelectedButton.setEnabled(true);
 
 		} else {
-			zoomOnSelectedButton.setText("Zoom on selected");
+			zoomOnSelectedButton.setText("Zoom selected");
 			zoomOnSelectedButton.setEnabled(getNumberOfSelectedSequences() > 1);
 			zoomOnSelectedButton.setSelected(getNumberOfSelectedSequences() > 1);
 		}
@@ -3797,7 +3837,6 @@ public class ProgramWindow extends javax.swing.JFrame {
 	javax.swing.JCheckBoxMenuItem cluster2dbutton;
 	private javax.swing.JMenuItem clustermenuitem;
 	javax.swing.JCheckBoxMenuItem showConnectionsFrustrationColoredCheckbox;
-	private javax.swing.JPanel drawbuttonpanel;
 	private javax.swing.JMenu menu_draw;
 	private javax.swing.JMenuItem evalueitem;
 	private javax.swing.JMenu menu_file;
@@ -3826,14 +3865,18 @@ public class ProgramWindow extends javax.swing.JFrame {
 	private javax.swing.JMenuItem mapmanmenuitem;
 	private javax.swing.JButton setThresholdButton;
 	private javax.swing.JTextField textfield_threshold_value;
-	private javax.swing.JTextField textfield_info_min_blast_evalue;
-	private javax.swing.JTextField roundsCompletedTextfield;
-	private javax.swing.JTextField maxmoveToolbarField;
-	private javax.swing.JTextField attFactorToolbarField;
-	private javax.swing.JTextField attExpToolbarField;
-	private javax.swing.JTextField repFactorToolbarField;
-	private javax.swing.JTextField repExpToolbarField;
-	private javax.swing.JTextField minAttractToolbarField;
+	private InspectorPanel inspectorPanel;
+	private javax.swing.JScrollPane inspectorScrollPane;
+	private ViewportHudPanel viewportHudPanel;
+	private javax.swing.JPanel viewportWrapperPanel;
+	private javax.swing.JPanel artboardBorderPanel;
+	private javax.swing.JCheckBoxMenuItem darkThemeCheckboxMenuItem;
+	private final Runnable themeChangeListener = new Runnable() {
+		@Override
+		public void run() {
+			refreshThemeDecorations();
+		}
+	};
 	private javax.swing.JMenu connectionOpacityMenu;
 	private javax.swing.JMenu edgeScalingModeMenu;
 	private java.util.EnumMap<ConnectionRenderStyle.ScalingMode, javax.swing.JRadioButtonMenuItem> edgeScalingModeItems;
@@ -3945,6 +3988,9 @@ public class ProgramWindow extends javax.swing.JFrame {
 
 		modifyButtonStartStopResume(message, true);
 		ModernUiTheme.styleRunStateButton(startStopResumeButton, state);
+		if (viewportHudPanel != null) {
+			viewportHudPanel.setComputing(isComputing());
+		}
 	}
 	
 	/**
@@ -4256,19 +4302,19 @@ public class ProgramWindow extends javax.swing.JFrame {
 	 */
 	void injectLoadedSetupIntoGui() {
 
-		textfield_info_min_blast_evalue.setText(String.valueOf(data.maxvalfound));
+		setWorstFilterDisplay(String.valueOf(data.maxvalfound));
 		if (data.blasthits == null) {
-			setThresholdButton.setText("Use Attraction values better than");
+			setFilterPromptText("Attraction values better than");
 			textfield_threshold_value.setText("0");
 			savemtxmenuitem.setText("Save Attraction values as matrix");
 			evalueitem.setText("Attraction value plot");
 		} else {
 			if (data.usescval) {
-				setThresholdButton.setText("Use SC-vals better than");
+				setFilterPromptText("SC-vals better than");
 				textfield_threshold_value.setText("0");
 				evalueitem.setText("SC-value plot");
 			} else {
-				setThresholdButton.setText("Use P-values better than");
+				setFilterPromptText("P-values better than");
 				textfield_threshold_value.setText("1");
 				evalueitem.setText("P-value plot");
 			}
@@ -4296,8 +4342,9 @@ public class ProgramWindow extends javax.swing.JFrame {
 		}
 		syncMainToolbarParamsFromModel();
 
-		textfield_info_min_blast_evalue.setText(String.valueOf(data.maxvalfound));
+		setWorstFilterDisplay(String.valueOf(data.maxvalfound));
 		updateRoundsCompletedTextfield();
+		updateHudComputeModeState();
 		
 		setTitle("Clustering of " + data.getBaseInputfileName());
 
@@ -4325,7 +4372,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 			boolean useselectedonly) {
 		data.initAddedSequences(blastvec, allaln, allnamearr, allnameshash, allposarr, maxmove, pval);
 		textfield_threshold_value.setText(String.valueOf(data.pvalue_threshold));
-		textfield_info_min_blast_evalue.setText(String.valueOf(data.pvalue_threshold));
+		setWorstFilterDisplay(String.valueOf(data.pvalue_threshold));
 		data.selectedSequencesIndices = newnumarr;
 		moveOnlySelectedSequencesCheckbox.setSelected(useselectedonly);
 		System.out.println("seqnum=" + data.sequences.length);
@@ -4401,93 +4448,33 @@ public class ProgramWindow extends javax.swing.JFrame {
 	}
 
 	/**
-	 * Creates a compact labeled text field cell for the main bottom toolbar and binds live commit listeners.
-	 */
-	private javax.swing.JPanel createCompactParamCell(String labelText, String tooltip, javax.swing.JTextField field) {
-		javax.swing.JPanel cell = new javax.swing.JPanel();
-		javax.swing.JLabel label = new javax.swing.JLabel(labelText);
-		label.setToolTipText(tooltip);
-		field.setToolTipText(tooltip);
-		ModernUiTheme.styleCompactParamCell(cell, label, field);
-		field.addActionListener(new java.awt.event.ActionListener() {
-			public void actionPerformed(java.awt.event.ActionEvent evt) {
-				applyMainToolbarParamsToModel(true);
-			}
-		});
-		field.addFocusListener(new java.awt.event.FocusAdapter() {
-			@Override
-			public void focusLost(java.awt.event.FocusEvent e) {
-				applyMainToolbarParamsToModel(false);
-			}
-		});
-		return cell;
-	}
-
-	/**
-	 * Parses and applies parameters from the main toolbar fields into {@link ClusterData},
+	 * Applies physics parameters from the Inspector spinners into {@link ClusterData},
 	 * keeping {@link WindowOptions} synchronized.
 	 */
 	void applyMainToolbarParamsToModel(boolean showErrorDialog) {
-		if (data == null || maxmoveToolbarField == null) {
+		if (data == null || inspectorPanel == null) {
 			return;
 		}
-		String tmpstr = "";
-		try {
-			tmpstr = maxmoveToolbarField.getText().trim();
-			float maxmoveVal = Float.parseFloat(tmpstr);
-
-			tmpstr = attFactorToolbarField.getText().trim();
-			float attVal = Float.parseFloat(tmpstr);
-
-			tmpstr = attExpToolbarField.getText().trim();
-			int attExpVal = Integer.parseInt(tmpstr);
-
-			tmpstr = repFactorToolbarField.getText().trim();
-			float repVal = Float.parseFloat(tmpstr);
-
-			tmpstr = repExpToolbarField.getText().trim();
-			int repExpVal = Integer.parseInt(tmpstr);
-
-			tmpstr = minAttractToolbarField.getText().trim();
-			double minAttVal = Double.parseDouble(tmpstr);
-
-			data.maxmove = maxmoveVal;
-			data.attfactor = attVal;
-			data.attvalpow = attExpVal;
-			data.repfactor = repVal;
-			data.repvalpow = repExpVal;
-			data.minattract = minAttVal;
-
-			if (options_window != null) {
-				options_window.refreshValuesFromModel();
-			}
-			if (isComputing()) {
-				data.changedvals = true;
-			}
-		} catch (NumberFormatException e) {
-			if (showErrorDialog) {
-				javax.swing.JOptionPane.showMessageDialog(this, "ERROR, unable to parse number from '" + tmpstr + "'");
-			}
-			syncMainToolbarParamsFromModel();
+		inspectorPanel.applyPhysicsToModel(data);
+		if (options_window != null) {
+			options_window.refreshValuesFromModel();
+		}
+		if (isComputing()) {
+			data.changedvals = true;
 		}
 	}
 
 	/**
-	 * Updates the main toolbar parameter text fields from {@link ClusterData}.
+	 * Updates the Inspector physics spinners from {@link ClusterData}.
 	 */
 	void syncMainToolbarParamsFromModel() {
-		if (data == null || maxmoveToolbarField == null) {
+		if (data == null || inspectorPanel == null) {
 			return;
 		}
 		Runnable updateTask = new Runnable() {
 			@Override
 			public void run() {
-				maxmoveToolbarField.setText(String.valueOf(data.maxmove));
-				attFactorToolbarField.setText(String.valueOf(data.attfactor));
-				attExpToolbarField.setText(String.valueOf(data.attvalpow));
-				repFactorToolbarField.setText(String.valueOf(data.repfactor));
-				repExpToolbarField.setText(String.valueOf(data.repvalpow));
-				minAttractToolbarField.setText(String.valueOf(data.minattract));
+				inspectorPanel.syncFromModel(data);
 			}
 		};
 		if (javax.swing.SwingUtilities.isEventDispatchThread()) {
@@ -4712,12 +4699,15 @@ public class ProgramWindow extends javax.swing.JFrame {
 	 * Updates the display of completed rounds from the model.
 	 */
 	private void updateRoundsCompletedTextfield() {
-		if (containsData(false)) {
-			roundsCompletedTextfield.setText("Round: " + Integer.toString(data.rounds));
-
-		} else {
-			roundsCompletedTextfield.setText("Round: 0");
+		if (viewportHudPanel == null) {
+			return;
 		}
+		if (containsData(false)) {
+			viewportHudPanel.setRoundText("Round: " + Integer.toString(data.rounds));
+		} else {
+			viewportHudPanel.setRoundText("Round: 0");
+		}
+		viewportHudPanel.setComputing(isComputing());
 	}
 	
 	/**
