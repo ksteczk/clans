@@ -7,8 +7,6 @@ public class WindowAbout extends javax.swing.JDialog {
 	 */
 	private static final long serialVersionUID = -7085934144448877843L;
 
-	public static final String LAST_MODIFIED_DATE = "2026-11-13";
-
 	private javax.swing.JButton closeButton;
 	private javax.swing.JPanel footerPanel;
 	private javax.swing.JScrollPane scrollPane;
@@ -26,7 +24,7 @@ public class WindowAbout extends javax.swing.JDialog {
 		setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
 
 		topfield = new javax.swing.JTextField();
-		topfield.setText("CLANS — Cluster Analysis of Sequences (Modified " + LAST_MODIFIED_DATE + ")");
+		topfield.setText("CLANS — Cluster Analysis of Sequences");
 		ModernUiTheme.styleDialogHeader(topfield);
 		getContentPane().add(topfield, java.awt.BorderLayout.NORTH);
 
@@ -53,7 +51,6 @@ public class WindowAbout extends javax.swing.JDialog {
 
 	public static String buildAboutText() {
 		return "CLANS (Cluster Analysis of Sequences)\n"
-				+ "Last code modification: " + LAST_MODIFIED_DATE + "\n"
 				+ "\n"
 				+ "ORIGINAL AUTHORS & BACKGROUND\n"
 				+ "CLANS was originally developed by Tancred Frickey at the Max-Planck-Institute for Developmental Biology "

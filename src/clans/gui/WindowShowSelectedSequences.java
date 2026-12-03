@@ -62,7 +62,8 @@ public class WindowShowSelectedSequences extends javax.swing.JFrame {
         jPanel1.setDoubleBuffered(false);
         jPanel1.setLayout(new java.awt.BorderLayout());
 
-        seqnamelist.setFont(new java.awt.Font("Monospaced", 0, 10));
+        java.awt.Font listFont = javax.swing.UIManager.getFont("List.font");
+        seqnamelist.setFont(listFont != null ? listFont : new java.awt.Font("SansSerif", java.awt.Font.PLAIN, 13));
         jPanel1.add(seqnamelist, java.awt.BorderLayout.CENTER);
 
         jScrollPane2.setViewportView(jPanel1);

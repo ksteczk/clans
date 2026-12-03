@@ -123,7 +123,7 @@ public class CliAndBlastUnitTest {
         assertTrue(help.contains("-tmpblasthsp"));
 
         String about = clans.gui.WindowAbout.buildAboutText();
-        assertTrue(about.contains(clans.gui.WindowAbout.LAST_MODIFIED_DATE));
+        assertFalse(about.contains("Last code modification"));
         assertTrue(about.contains("BLAST+"));
         assertTrue(about.contains("Fruchterman-Reingold"));
     }

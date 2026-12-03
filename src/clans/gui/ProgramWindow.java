@@ -401,9 +401,10 @@ public class ProgramWindow extends javax.swing.JFrame {
 			}
 		});
 
-		final Dimension initial_size = new Dimension(780, 580);
+		final Dimension initial_size = new Dimension(900, 740);
 		draw_area.setPreferredSize(initial_size);
 		draw_area.setSize(initial_size);
+		installCanvasFileDropTarget();
 
 		draw_area.addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
 			public void mouseDragged(java.awt.event.MouseEvent evt) {
@@ -2096,27 +2097,59 @@ public class ProgramWindow extends javax.swing.JFrame {
 	}
 
 	/**
-	 * Toggles between 2 and 3 dimensions for the graph.
+	 * Toggles between 2 and 3 dimensions for the graph. When returning from 2D to 3D, applies a small
+	 * Z-axis perturbation so Fruchterman-Reingold forces can immediately expand the layout into 3D.
 	 */
 	private void toggle2d3dGraph() {
+		boolean restartComputation = stopComputation(true);
 
-		// reset rotatation
-		MyMath.setTo3x3IdentityMatrix(data.rotmtx);
-		MyMath.setTo3x3IdentityMatrix(data.myrotmtx);
-		MyMath.setTo3x3IdentityMatrix(draw_area.tmprotmtx);
+		synchronized (dataLock) {
+			if (cluster2dbutton.isSelected()) {
+				// reset rotation and flatten Z to 0 for 2D mode
+				MyMath.setTo3x3IdentityMatrix(data.rotmtx);
+				MyMath.setTo3x3IdentityMatrix(data.myrotmtx);
+				MyMath.setTo3x3IdentityMatrix(draw_area.tmprotmtx);
 
-		// get rid of all z-axis information
-		for (int i = data.positions.length; --i >= 0;) {
-			data.positions[i][2] = 0;
+				if (data.positions != null) {
+					for (int i = data.positions.length; --i >= 0;) {
+						data.positions[i][2] = 0;
+						if (data.posarr != null && i < data.posarr.length) {
+							data.posarr[i][2] = 0;
+						}
+					}
+				}
+				data.cluster2d = true;
+			} else {
+				data.cluster2d = false;
+				if (data.positions != null && data.positions.length > 0) {
+					float minX = Float.POSITIVE_INFINITY;
+					float maxX = Float.NEGATIVE_INFINITY;
+					float minY = Float.POSITIVE_INFINITY;
+					float maxY = Float.NEGATIVE_INFINITY;
+					for (int i = 0; i < data.positions.length; i++) {
+						float x = data.positions[i][0];
+						float y = data.positions[i][1];
+						if (x < minX) minX = x;
+						if (x > maxX) maxX = x;
+						if (y < minY) minY = y;
+						if (y > maxY) maxY = y;
+					}
+					float span = Math.max(maxX - minX, maxY - minY);
+					float eps = Math.max(1e-3f, 0.005f * span);
+					java.util.Random rand = ClusterMethods.rand;
+					for (int i = 0; i < data.positions.length; i++) {
+						data.positions[i][2] += (rand.nextFloat() * 2.0f - 1.0f) * eps;
+						if (data.posarr != null && i < data.posarr.length) {
+							data.posarr[i][2] = data.positions[i][2];
+						}
+					}
+				}
+			}
 		}
-		
-		if (cluster2dbutton.isSelected()) {
-			data.cluster2d = true;
-		
-		} else {
-			data.cluster2d = false;
+
+		if (restartComputation) {
+			startComputation();
 		}
-		
 		draw_area.repaint();
 	}
 
@@ -2778,30 +2811,81 @@ public class ProgramWindow extends javax.swing.JFrame {
 	}
 
 	private void loadDataClansFormat() {
-
-		groupseqs = null;
-
 		File selectedFile = NativeFileDialogs.chooseOpenFile(this, "Load CLANS run");
 		if (selectedFile != null) {
-
-			String filename = selectedFile.getAbsolutePath();
-			loadDataClansFormatInBackground(filename);
-
-			if (myseqgroupwindow != null) {
-				myseqgroupwindow.setVisible(false);
-				myseqgroupwindow.dispose();
-			}
-			if (mymapfunctiondialog != null) {
-				mymapfunctiondialog.setVisible(false);
-				mymapfunctiondialog.dispose();
-			}
-			draw_area.repaint();
-
-		} else {
-			if (messageOverlayActive) {
-				messageOverlay.setCanceled();
-			}
+			openClansFile(selectedFile);
+		} else if (messageOverlayActive) {
+			messageOverlay.setCanceled();
 		}
+	}
+
+	private void openClansFile(File selectedFile) {
+		if (selectedFile == null || !selectedFile.isFile()) {
+			return;
+		}
+		groupseqs = null;
+		NativeFileDialogs.setLastDirectory(selectedFile.getParentFile());
+		loadDataClansFormatInBackground(selectedFile.getAbsolutePath());
+
+		if (myseqgroupwindow != null) {
+			myseqgroupwindow.setVisible(false);
+			myseqgroupwindow.dispose();
+		}
+		if (mymapfunctiondialog != null) {
+			mymapfunctiondialog.setVisible(false);
+			mymapfunctiondialog.dispose();
+		}
+		draw_area.repaint();
+	}
+
+	private void installCanvasFileDropTarget() {
+		new java.awt.dnd.DropTarget(draw_area, new java.awt.dnd.DropTargetAdapter() {
+			@Override
+			public void dragEnter(java.awt.dnd.DropTargetDragEvent dtde) {
+				acceptOrRejectDrag(dtde);
+			}
+
+			@Override
+			public void dragOver(java.awt.dnd.DropTargetDragEvent dtde) {
+				acceptOrRejectDrag(dtde);
+			}
+
+			private void acceptOrRejectDrag(java.awt.dnd.DropTargetDragEvent dtde) {
+				if (dtde.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.javaFileListFlavor)) {
+					dtde.acceptDrag(java.awt.dnd.DnDConstants.ACTION_COPY);
+				} else {
+					dtde.rejectDrag();
+				}
+			}
+
+			@Override
+			@SuppressWarnings("unchecked")
+			public void drop(java.awt.dnd.DropTargetDropEvent dtde) {
+				if (!dtde.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.javaFileListFlavor)) {
+					dtde.rejectDrop();
+					return;
+				}
+				try {
+					dtde.acceptDrop(java.awt.dnd.DnDConstants.ACTION_COPY);
+					Object dataObj = dtde.getTransferable()
+							.getTransferData(java.awt.datatransfer.DataFlavor.javaFileListFlavor);
+					if (dataObj instanceof java.util.List) {
+						java.util.List<?> files = (java.util.List<?>) dataObj;
+						if (!files.isEmpty() && files.get(0) instanceof File) {
+							File dropped = (File) files.get(0);
+							if (dropped.isFile()) {
+								openClansFile(dropped);
+								dtde.dropComplete(true);
+								return;
+							}
+						}
+					}
+					dtde.dropComplete(false);
+				} catch (Exception ex) {
+					dtde.dropComplete(false);
+				}
+			}
+		});
 	}
 
 	/**
