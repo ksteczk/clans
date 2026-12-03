@@ -955,11 +955,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 		showorigcheckbox.setText("Show origin");
 		menu_draw.add(showorigcheckbox);
 
-		if (data == null) {
-			showInfoOnDrawAreaCheckbox.setSelected(false);
-		} else {
-			showInfoOnDrawAreaCheckbox.setSelected(data.showinfo);
-		}
+		showInfoOnDrawAreaCheckbox.setSelected(false);
 		showInfoOnDrawAreaCheckbox.setText("Show info");
 		showInfoOnDrawAreaCheckbox.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
@@ -4285,11 +4281,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 		} else {
 			cluster2dbutton.setSelected(false);
 		}
-		if (data.showinfo) {
-			showInfoOnDrawAreaCheckbox.setSelected(true);
-		} else {
-			showInfoOnDrawAreaCheckbox.setSelected(false);
-		}
+		showInfoOnDrawAreaCheckbox.setSelected(false);
 		textfield_threshold_value.setText(String.valueOf(data.pvalue_threshold));
 
 		if (options_window != null) {

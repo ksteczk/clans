@@ -316,25 +316,27 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 
 	private void drawInfoMessages(Graphics g) {
 		g.setColor(mainColor);
-		g.drawString(" INFO: blast=" + data.blastpath + " refdb=" + refdbstring, (colornum + 9) * fontwidth
-				- xTranslate, fontsize - yTranslate);
-		
+		int leftX = 10 - xTranslate;
+		int topY = fontsize - yTranslate + 4;
 		g.setFont(smallfont);
-		g.drawString("x:" + minX + " to " + maxX, fontwidth - xTranslate, getHeight() - fontsize - 3 - yTranslate);
-		g.drawString("y:" + minY + " to " + maxY, fontwidth - xTranslate, getHeight() - yTranslate - 3);
-		
-		g.drawString((float) ((int) (data.myrotmtx[0][0] * 100)) / 100 + ","
-				+ (float) ((int) (data.myrotmtx[0][1] * 100)) / 100 + ","
-				+ (float) ((int) (data.myrotmtx[0][2] * 100))/ 100,
-				xTranslate, fontsize - yTranslate);
-		g.drawString((float) ((int) (data.myrotmtx[1][0] * 100)) / 100 + ","
-				+ (float) ((int) (data.myrotmtx[1][1] * 100)) / 100 + ","
+		g.drawString("INFO: blast=" + data.blastpath + " refdb=" + refdbstring, leftX, topY);
+
+		int lineH = Math.max(12, fontsize);
+		g.drawString((float) ((int) (data.myrotmtx[0][0] * 100)) / 100 + ", "
+				+ (float) ((int) (data.myrotmtx[0][1] * 100)) / 100 + ", "
+				+ (float) ((int) (data.myrotmtx[0][2] * 100)) / 100,
+				leftX, topY + lineH);
+		g.drawString((float) ((int) (data.myrotmtx[1][0] * 100)) / 100 + ", "
+				+ (float) ((int) (data.myrotmtx[1][1] * 100)) / 100 + ", "
 				+ (float) ((int) (data.myrotmtx[1][2] * 100)) / 100,
-				xTranslate, 2 * fontsize - yTranslate);
-		g.drawString((float) ((int) (data.myrotmtx[2][0] * 100)) / 100 + ","
-				+ (float) ((int) (data.myrotmtx[2][1] * 100)) / 100 + ","
+				leftX, topY + 2 * lineH);
+		g.drawString((float) ((int) (data.myrotmtx[2][0] * 100)) / 100 + ", "
+				+ (float) ((int) (data.myrotmtx[2][1] * 100)) / 100 + ", "
 				+ (float) ((int) (data.myrotmtx[2][2] * 100)) / 100,
-				xTranslate, 3 * fontsize - yTranslate);
+				leftX, topY + 3 * lineH);
+
+		g.drawString("x:" + minX + " to " + maxX, leftX, getHeight() - lineH - 6 - yTranslate);
+		g.drawString("y:" + minY + " to " + maxY, leftX, getHeight() - 6 - yTranslate);
 	}
 	
 	void getangles() {
@@ -758,9 +760,6 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 				}
 			}
 		}
-		g.setColor(mainColor);
-		g.drawString("Worst", -xTranslate, fontsize - yTranslate);
-		g.drawString("Best", ((colornum + 5) * fontwidth) - xTranslate, fontsize - yTranslate);
 	}
 	
 	/**
@@ -807,10 +806,6 @@ public class DrawArea extends JPanel implements java.awt.print.Printable, Compon
 				}
 			}
 		}
-		
-		g.setColor(mainColor);
-		g.drawString("Worst", -xTranslate, fontsize - yTranslate);
-		g.drawString("Best", ((colornum + 5) * fontwidth) - xTranslate, fontsize - yTranslate);
 	}
 
 	/**
