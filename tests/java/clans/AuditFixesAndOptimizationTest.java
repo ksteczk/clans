@@ -371,4 +371,146 @@ public class AuditFixesAndOptimizationTest {
         assertEquals(1, subsetAtts[1].query);
         assertEquals(2, subsetAtts[1].hit);
     }
+
+    @Test
+    public void testCpuExponentParityAgainstNaiveMathPow() {
+        int n = 48;
+        int[][] pairs = {
+                { 1, 1 }, { 2, 1 }, { 3, 1 },
+                { 1, 2 }, { 1, 3 },
+                { 2, 2 }, { 3, 3 },
+                { 2, 3 }, { 3, 2 },
+                { 4, 4 }
+        };
+        for (boolean is2d : new boolean[] { false, true }) {
+            for (boolean weighted : new boolean[] { false, true }) {
+                for (int[] pair : pairs) {
+                    int attPow = pair[0];
+                    int repPow = pair[1];
+                    ClusterData ref = BenchmarkRunner.createSyntheticDataset(n, 8, is2d, 1, 777L);
+                    ClusterData opt = BenchmarkRunner.createSyntheticDataset(n, 8, is2d, 4, 777L);
+                    // Include a negative attraction edge to exercise the reciprocal path
+                    if (ref.attractionValues.length > 0) {
+                        ref.attractionValues[0].att = -0.25f;
+                        opt.attractionValues[0].att = -0.25f;
+                    }
+                    if (weighted) {
+                        float[] w = new float[n];
+                        for (int i = 0; i < n; i++) {
+                            w[i] = 0.6f + (i % 5) * 0.2f;
+                        }
+                        ref.weights = w.clone();
+                        opt.weights = w.clone();
+                    }
+                    ref.attvalpow = attPow;
+                    ref.repvalpow = repPow;
+                    opt.attvalpow = attPow;
+                    opt.repvalpow = repPow;
+
+                    for (int r = 0; r < 6; r++) {
+                        ref.rounds++;
+                        iterateNaiveReferenceRound(ref);
+                        opt.rounds++;
+                        ClusterMethods.iterateOneRound(opt, false);
+                    }
+
+                    float maxDiff = BenchmarkRunner.maxAbsDiff(ref.positions, opt.positions);
+                    assertTrue(maxDiff < 1e-4f,
+                            String.format("CPU parity mismatch for att=%d rep=%d %s weighted=%s: maxDiff=%.3e",
+                                    attPow, repPow, is2d ? "2D" : "3D", weighted, maxDiff));
+                }
+            }
+        }
+    }
+
+    private static void iterateNaiveReferenceRound(ClusterData data) {
+        int n = data.elements;
+        boolean is2d = data.cluster2d;
+        float[] weights = data.weights;
+        double[] fx = new double[n];
+        double[] fy = new double[n];
+        double[] fz = new double[n];
+
+        for (int i = 0; i < n; i++) {
+            double wi = (weights != null) ? weights[i] : 1.0;
+            double xi = data.positions[i][0];
+            double yi = data.positions[i][1];
+            double zi = is2d ? 0.0 : data.positions[i][2];
+            fx[i] -= xi * data.minattract * wi;
+            fy[i] -= yi * data.minattract * wi;
+            if (!is2d) {
+                fz[i] -= zi * data.minattract * wi;
+            }
+            for (int j = 0; j < n; j++) {
+                if (j == i) continue;
+                double wj = (weights != null) ? weights[j] : 1.0;
+                double dx = data.positions[j][0] - xi;
+                double dy = data.positions[j][1] - yi;
+                double dz = is2d ? 0.0 : (data.positions[j][2] - zi);
+                double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                if (dist > 0.0) {
+                    double totalmove = data.repfactor / Math.pow(dist, data.repvalpow);
+                    fx[i] += (-dx / dist) * totalmove * wj;
+                    fy[i] += (-dy / dist) * totalmove * wj;
+                    if (!is2d) {
+                        fz[i] += (-dz / dist) * totalmove * wj;
+                    }
+                }
+            }
+        }
+
+        for (MinimalAttractionValue e : data.attractionValues) {
+            int q = e.query;
+            int h = e.hit;
+            double a = e.att;
+            double wq = (weights != null) ? weights[q] : 1.0;
+            double wh = (weights != null) ? weights[h] : 1.0;
+            double dx = data.positions[h][0] - data.positions[q][0];
+            double dy = data.positions[h][1] - data.positions[q][1];
+            double dz = is2d ? 0.0 : (data.positions[h][2] - data.positions[q][2]);
+            double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist == 0.0) continue;
+            double totalmove = a * data.attfactor * Math.pow(dist, data.attvalpow);
+            if (a < 0.0) totalmove = -1.0 / totalmove;
+            double ux = (dx / dist) * totalmove;
+            double uy = (dy / dist) * totalmove;
+            double uz = (dz / dist) * totalmove;
+            fx[q] += ux * wh;
+            fy[q] += uy * wh;
+            if (!is2d) fz[q] += uz * wh;
+            fx[h] -= ux * wq;
+            fy[h] -= uy * wq;
+            if (!is2d) fz[h] -= uz * wq;
+        }
+
+        data.currcool *= data.cooling;
+        double invN = 1.0 / n;
+        double multdamp = 1.0f - data.dampening;
+        for (int i = 0; i < n; i++) {
+            double vx = fx[i] * invN;
+            double vy = fy[i] * invN;
+            double vz = is2d ? 0.0 : (fz[i] * invN);
+            double norm = Math.sqrt(vx * vx + vy * vy + vz * vz);
+            if (norm > data.maxmove) {
+                double s = data.maxmove / norm;
+                vx *= s;
+                vy *= s;
+                vz *= s;
+            }
+            float fvx = (float) vx;
+            float fvy = (float) vy;
+            float fvz = is2d ? 0.0f : (float) vz;
+            float sx = data.movements[i][0] * (float) multdamp + fvx;
+            float sy = data.movements[i][1] * (float) multdamp + fvy;
+            float sz = data.movements[i][2] * (float) multdamp + fvz;
+            data.positions[i][0] += (float) (data.currcool * sx);
+            data.positions[i][1] += (float) (data.currcool * sy);
+            if (!is2d) {
+                data.positions[i][2] += (float) (data.currcool * sz);
+            }
+            data.movements[i][0] = fvx;
+            data.movements[i][1] = fvy;
+            data.movements[i][2] = fvz;
+        }
+    }
 }

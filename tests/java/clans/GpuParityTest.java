@@ -203,6 +203,55 @@ public class GpuParityTest {
         assertTrue(maxDiff < 1e-3f, "Expected CLI -gpu T maxDiff < 1e-3, got " + maxDiff);
     }
 
+    @Test
+    public void gpuVsCpuNumericalParityAcrossExponents2And3() throws Exception {
+        Assumptions.assumeTrue(CudaFruchtermanReingold.isAvailable(),
+                "Skipping CUDA GPU exponent parity check on host without CUDA GPU: "
+                        + CudaFruchtermanReingold.getDiagnosticMessage());
+
+        int[][] pairs = {
+                { 2, 1 }, { 3, 1 },
+                { 1, 2 }, { 1, 3 },
+                { 2, 2 }, { 3, 3 },
+                { 2, 3 }, { 3, 2 },
+                { 4, 4 }
+        };
+        for (boolean is2d : new boolean[] { false, true }) {
+            for (int[] pair : pairs) {
+                int attPow = pair[0];
+                int repPow = pair[1];
+                ClusterData cpuData = BenchmarkRunner.createSyntheticDataset(240, 12, is2d, 4, 98765L);
+                ClusterData gpuData = BenchmarkRunner.createSyntheticDataset(240, 12, is2d, 4, 98765L);
+                cpuData.maxmove = 0.01f;
+                gpuData.maxmove = 0.01f;
+                if (cpuData.attractionValues.length > 0) {
+                    cpuData.attractionValues[0].att = -0.35f;
+                    gpuData.attractionValues[0].att = -0.35f;
+                }
+                cpuData.attvalpow = attPow;
+                cpuData.repvalpow = repPow;
+                gpuData.attvalpow = attPow;
+                gpuData.repvalpow = repPow;
+
+                cpuData.frEngine = new FruchtermanReingoldEngine();
+                cpuData.frEngine.setUseGpu(false);
+                BenchmarkRunner.runRoundsBatch(cpuData, 15, 98765L);
+
+                gpuData.frEngine = new FruchtermanReingoldEngine();
+                gpuData.frEngine.setUseGpu(true);
+                BenchmarkRunner.runRoundsBatch(gpuData, 15, 98765L);
+                gpuData.frEngine.releaseGpuResources();
+
+                float maxDiff = BenchmarkRunner.maxAbsDiff(cpuData.positions, gpuData.positions);
+                System.out.printf("GPU vs CPU parity (att=%d, rep=%d, %s): maxDiff=%.3e%n",
+                        attPow, repPow, is2d ? "2D" : "3D", maxDiff);
+                assertTrue(maxDiff < 1e-3f,
+                        String.format("Expected maxDiff < 1e-3 for att=%d rep=%d (%s), got %.3e",
+                                attPow, repPow, is2d ? "2D" : "3D", maxDiff));
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         int passed = 0;
         int skipped = 0;

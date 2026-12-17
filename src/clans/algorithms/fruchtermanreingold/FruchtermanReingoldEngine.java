@@ -648,22 +648,53 @@ public final class FruchtermanReingoldEngine {
                     ax += sx;
                     ay += sy;
                 } else if (repvalpow == 2) {
+                    final float rf = (float) repfac;
+                    final float xif = (float) xi;
+                    final float yif = (float) yi;
+                    float sx = 0.0f;
+                    float sy = 0.0f;
                     for (int j = 0; j < i; j++) {
-                        double dx = px[j] - xi;
-                        double dy = py[j] - yi;
-                        double d2 = dx * dx + dy * dy;
-                        double inv = repfac / (d2 * Math.sqrt(d2));
-                        ax -= dx * inv;
-                        ay -= dy * inv;
+                        float dx = px[j] - xif;
+                        float dy = py[j] - yif;
+                        float d2 = dx * dx + dy * dy;
+                        float inv = rf / (d2 * (float) Math.sqrt(d2));
+                        sx -= dx * inv;
+                        sy -= dy * inv;
                     }
                     for (int j = i + 1; j < n; j++) {
-                        double dx = px[j] - xi;
-                        double dy = py[j] - yi;
-                        double d2 = dx * dx + dy * dy;
-                        double inv = repfac / (d2 * Math.sqrt(d2));
-                        ax -= dx * inv;
-                        ay -= dy * inv;
+                        float dx = px[j] - xif;
+                        float dy = py[j] - yif;
+                        float d2 = dx * dx + dy * dy;
+                        float inv = rf / (d2 * (float) Math.sqrt(d2));
+                        sx -= dx * inv;
+                        sy -= dy * inv;
                     }
+                    ax += sx;
+                    ay += sy;
+                } else if (repvalpow == 3) {
+                    final float rf = (float) repfac;
+                    final float xif = (float) xi;
+                    final float yif = (float) yi;
+                    float sx = 0.0f;
+                    float sy = 0.0f;
+                    for (int j = 0; j < i; j++) {
+                        float dx = px[j] - xif;
+                        float dy = py[j] - yif;
+                        float d2 = dx * dx + dy * dy;
+                        float inv = rf / (d2 * d2);
+                        sx -= dx * inv;
+                        sy -= dy * inv;
+                    }
+                    for (int j = i + 1; j < n; j++) {
+                        float dx = px[j] - xif;
+                        float dy = py[j] - yif;
+                        float d2 = dx * dx + dy * dy;
+                        float inv = rf / (d2 * d2);
+                        sx -= dx * inv;
+                        sy -= dy * inv;
+                    }
+                    ax += sx;
+                    ay += sy;
                 } else {
                     for (int j = 0; j < n; j++) {
                         if (j == i) continue;
@@ -674,9 +705,13 @@ public final class FruchtermanReingoldEngine {
                             ax = Double.NaN;
                             break;
                         }
-                        double dist = Math.sqrt(d2);
-                        double totalmove = powInt(dist, repvalpow);
-                        double inv = repfac / (totalmove * dist);
+                        double inv;
+                        if (repvalpow > 0 && (repvalpow & 1) == 1) {
+                            inv = repfac / powInt(d2, (repvalpow + 1) >>> 1);
+                        } else {
+                            double dist = Math.sqrt(d2);
+                            inv = repfac / (powInt(dist, repvalpow) * dist);
+                        }
                         ax -= dx * inv;
                         ay -= dy * inv;
                     }
@@ -724,26 +759,67 @@ public final class FruchtermanReingoldEngine {
                     ay += sy;
                     az += sz;
                 } else if (repvalpow == 2) {
+                    final float rf = (float) repfac;
+                    final float xif = (float) xi;
+                    final float yif = (float) yi;
+                    final float zif = (float) zi;
+                    float sx = 0.0f;
+                    float sy = 0.0f;
+                    float sz = 0.0f;
                     for (int j = 0; j < i; j++) {
-                        double dx = px[j] - xi;
-                        double dy = py[j] - yi;
-                        double dz = pz[j] - zi;
-                        double d2 = dx * dx + dy * dy + dz * dz;
-                        double inv = repfac / (d2 * Math.sqrt(d2));
-                        ax -= dx * inv;
-                        ay -= dy * inv;
-                        az -= dz * inv;
+                        float dx = px[j] - xif;
+                        float dy = py[j] - yif;
+                        float dz = pz[j] - zif;
+                        float d2 = dx * dx + dy * dy + dz * dz;
+                        float inv = rf / (d2 * (float) Math.sqrt(d2));
+                        sx -= dx * inv;
+                        sy -= dy * inv;
+                        sz -= dz * inv;
                     }
                     for (int j = i + 1; j < n; j++) {
-                        double dx = px[j] - xi;
-                        double dy = py[j] - yi;
-                        double dz = pz[j] - zi;
-                        double d2 = dx * dx + dy * dy + dz * dz;
-                        double inv = repfac / (d2 * Math.sqrt(d2));
-                        ax -= dx * inv;
-                        ay -= dy * inv;
-                        az -= dz * inv;
+                        float dx = px[j] - xif;
+                        float dy = py[j] - yif;
+                        float dz = pz[j] - zif;
+                        float d2 = dx * dx + dy * dy + dz * dz;
+                        float inv = rf / (d2 * (float) Math.sqrt(d2));
+                        sx -= dx * inv;
+                        sy -= dy * inv;
+                        sz -= dz * inv;
                     }
+                    ax += sx;
+                    ay += sy;
+                    az += sz;
+                } else if (repvalpow == 3) {
+                    final float rf = (float) repfac;
+                    final float xif = (float) xi;
+                    final float yif = (float) yi;
+                    final float zif = (float) zi;
+                    float sx = 0.0f;
+                    float sy = 0.0f;
+                    float sz = 0.0f;
+                    for (int j = 0; j < i; j++) {
+                        float dx = px[j] - xif;
+                        float dy = py[j] - yif;
+                        float dz = pz[j] - zif;
+                        float d2 = dx * dx + dy * dy + dz * dz;
+                        float inv = rf / (d2 * d2);
+                        sx -= dx * inv;
+                        sy -= dy * inv;
+                        sz -= dz * inv;
+                    }
+                    for (int j = i + 1; j < n; j++) {
+                        float dx = px[j] - xif;
+                        float dy = py[j] - yif;
+                        float dz = pz[j] - zif;
+                        float d2 = dx * dx + dy * dy + dz * dz;
+                        float inv = rf / (d2 * d2);
+                        sx -= dx * inv;
+                        sy -= dy * inv;
+                        sz -= dz * inv;
+                    }
+                    ax += sx;
+                    ay += sy;
+                    az += sz;
                 } else {
                     for (int j = 0; j < n; j++) {
                         if (j == i) continue;
@@ -755,9 +831,13 @@ public final class FruchtermanReingoldEngine {
                             ax = Double.NaN;
                             break;
                         }
-                        double dist = Math.sqrt(d2);
-                        double totalmove = powInt(dist, repvalpow);
-                        double inv = repfac / (totalmove * dist);
+                        double inv;
+                        if (repvalpow > 0 && (repvalpow & 1) == 1) {
+                            inv = repfac / powInt(d2, (repvalpow + 1) >>> 1);
+                        } else {
+                            double dist = Math.sqrt(d2);
+                            inv = repfac / (powInt(dist, repvalpow) * dist);
+                        }
                         ax -= dx * inv;
                         ay -= dy * inv;
                         az -= dz * inv;
@@ -785,12 +865,12 @@ public final class FruchtermanReingoldEngine {
 
         int eStart = head[i];
         int eEnd = head[i + 1];
-        for (int e = eStart; e < eEnd; e++) {
-            int p = peer[e];
-            double a = att[e];
-            double dx = px[p] - xi;
-            double dy = py[p] - yi;
-            if (attvalpow == 1) {
+        if (attvalpow == 1) {
+            for (int e = eStart; e < eEnd; e++) {
+                int p = peer[e];
+                double a = att[e];
+                double dx = px[p] - xi;
+                double dy = py[p] - yi;
                 if (a >= 0.0) {
                     double f = a * attfactor;
                     ax += dx * f;
@@ -803,15 +883,64 @@ public final class FruchtermanReingoldEngine {
                         ay += dy * f;
                     }
                 }
-            } else {
+            }
+        } else if (attvalpow == 2) {
+            for (int e = eStart; e < eEnd; e++) {
+                int p = peer[e];
+                double a = att[e];
+                double dx = px[p] - xi;
+                double dy = py[p] - yi;
+                double d2 = dx * dx + dy * dy;
+                if (a >= 0.0) {
+                    double f = a * attfactor * Math.sqrt(d2);
+                    ax += dx * f;
+                    ay += dy * f;
+                } else if (d2 != 0.0) {
+                    double f = -1.0 / (a * attfactor * d2 * Math.sqrt(d2));
+                    ax += dx * f;
+                    ay += dy * f;
+                }
+            }
+        } else if (attvalpow == 3) {
+            for (int e = eStart; e < eEnd; e++) {
+                int p = peer[e];
+                double a = att[e];
+                double dx = px[p] - xi;
+                double dy = py[p] - yi;
+                double d2 = dx * dx + dy * dy;
+                if (a >= 0.0) {
+                    double f = a * attfactor * d2;
+                    ax += dx * f;
+                    ay += dy * f;
+                } else if (d2 != 0.0) {
+                    double f = -1.0 / (a * attfactor * d2 * d2);
+                    ax += dx * f;
+                    ay += dy * f;
+                }
+            }
+        } else {
+            for (int e = eStart; e < eEnd; e++) {
+                int p = peer[e];
+                double a = att[e];
+                double dx = px[p] - xi;
+                double dy = py[p] - yi;
                 double d2 = dx * dx + dy * dy;
                 if (d2 != 0.0) {
-                    double dist = Math.sqrt(d2);
-                    double totalmove = a * attfactor * powInt(dist, attvalpow);
-                    if (a < 0.0) {
-                        totalmove = -1.0 / totalmove;
+                    double f;
+                    if (a >= 0.0 && attvalpow >= 1) {
+                        if ((attvalpow & 1) == 1) {
+                            f = a * attfactor * powInt(d2, (attvalpow - 1) >>> 1);
+                        } else {
+                            f = a * attfactor * Math.sqrt(d2) * powInt(d2, (attvalpow - 2) >>> 1);
+                        }
+                    } else {
+                        double dist = Math.sqrt(d2);
+                        double totalmove = a * attfactor * powInt(dist, attvalpow);
+                        if (a < 0.0) {
+                            totalmove = -1.0 / totalmove;
+                        }
+                        f = totalmove / dist;
                     }
-                    double f = totalmove / dist;
                     ax += dx * f;
                     ay += dy * f;
                 }
@@ -847,13 +976,13 @@ public final class FruchtermanReingoldEngine {
 
         int eStart = head[i];
         int eEnd = head[i + 1];
-        for (int e = eStart; e < eEnd; e++) {
-            int p = peer[e];
-            double a = att[e];
-            double dx = px[p] - xi;
-            double dy = py[p] - yi;
-            double dz = pz[p] - zi;
-            if (attvalpow == 1) {
+        if (attvalpow == 1) {
+            for (int e = eStart; e < eEnd; e++) {
+                int p = peer[e];
+                double a = att[e];
+                double dx = px[p] - xi;
+                double dy = py[p] - yi;
+                double dz = pz[p] - zi;
                 if (a >= 0.0) {
                     double f = a * attfactor;
                     ax += dx * f;
@@ -868,15 +997,71 @@ public final class FruchtermanReingoldEngine {
                         az += dz * f;
                     }
                 }
-            } else {
+            }
+        } else if (attvalpow == 2) {
+            for (int e = eStart; e < eEnd; e++) {
+                int p = peer[e];
+                double a = att[e];
+                double dx = px[p] - xi;
+                double dy = py[p] - yi;
+                double dz = pz[p] - zi;
+                double d2 = dx * dx + dy * dy + dz * dz;
+                if (a >= 0.0) {
+                    double f = a * attfactor * Math.sqrt(d2);
+                    ax += dx * f;
+                    ay += dy * f;
+                    az += dz * f;
+                } else if (d2 != 0.0) {
+                    double f = -1.0 / (a * attfactor * d2 * Math.sqrt(d2));
+                    ax += dx * f;
+                    ay += dy * f;
+                    az += dz * f;
+                }
+            }
+        } else if (attvalpow == 3) {
+            for (int e = eStart; e < eEnd; e++) {
+                int p = peer[e];
+                double a = att[e];
+                double dx = px[p] - xi;
+                double dy = py[p] - yi;
+                double dz = pz[p] - zi;
+                double d2 = dx * dx + dy * dy + dz * dz;
+                if (a >= 0.0) {
+                    double f = a * attfactor * d2;
+                    ax += dx * f;
+                    ay += dy * f;
+                    az += dz * f;
+                } else if (d2 != 0.0) {
+                    double f = -1.0 / (a * attfactor * d2 * d2);
+                    ax += dx * f;
+                    ay += dy * f;
+                    az += dz * f;
+                }
+            }
+        } else {
+            for (int e = eStart; e < eEnd; e++) {
+                int p = peer[e];
+                double a = att[e];
+                double dx = px[p] - xi;
+                double dy = py[p] - yi;
+                double dz = pz[p] - zi;
                 double d2 = dx * dx + dy * dy + dz * dz;
                 if (d2 != 0.0) {
-                    double dist = Math.sqrt(d2);
-                    double totalmove = a * attfactor * powInt(dist, attvalpow);
-                    if (a < 0.0) {
-                        totalmove = -1.0 / totalmove;
+                    double f;
+                    if (a >= 0.0 && attvalpow >= 1) {
+                        if ((attvalpow & 1) == 1) {
+                            f = a * attfactor * powInt(d2, (attvalpow - 1) >>> 1);
+                        } else {
+                            f = a * attfactor * Math.sqrt(d2) * powInt(d2, (attvalpow - 2) >>> 1);
+                        }
+                    } else {
+                        double dist = Math.sqrt(d2);
+                        double totalmove = a * attfactor * powInt(dist, attvalpow);
+                        if (a < 0.0) {
+                            totalmove = -1.0 / totalmove;
+                        }
+                        f = totalmove / dist;
                     }
-                    double f = totalmove / dist;
                     ax += dx * f;
                     ay += dy * f;
                     az += dz * f;
@@ -932,6 +1117,27 @@ public final class FruchtermanReingoldEngine {
                     if (!is2d) {
                         az += repfac * (r.nextDouble() - 0.5) * 0.001 * wj;
                     }
+                } else if (repvalpow == 1) {
+                    double inv = (repfac / d2) * wj;
+                    ax -= dx * inv;
+                    ay -= dy * inv;
+                    if (!is2d) {
+                        az -= dz * inv;
+                    }
+                } else if (repvalpow == 2) {
+                    double inv = (repfac / (d2 * Math.sqrt(d2))) * wj;
+                    ax -= dx * inv;
+                    ay -= dy * inv;
+                    if (!is2d) {
+                        az -= dz * inv;
+                    }
+                } else if (repvalpow == 3) {
+                    double inv = (repfac / (d2 * d2)) * wj;
+                    ax -= dx * inv;
+                    ay -= dy * inv;
+                    if (!is2d) {
+                        az -= dz * inv;
+                    }
                 } else {
                     double dist = Math.sqrt(d2);
                     double totalmove = repfac / powInt(dist, repvalpow);
@@ -953,15 +1159,58 @@ public final class FruchtermanReingoldEngine {
                 double dx = px[p] - xi;
                 double dy = py[p] - yi;
                 double dz = is2d ? 0.0 : (pz[p] - zi);
-                double d2 = dx * dx + dy * dy + dz * dz;
-                if (d2 != 0.0) {
-                    double dist = Math.sqrt(d2);
-                    double totalmove = a * attfactor * powInt(dist, attvalpow);
-                    if (a < 0.0) totalmove = -1.0 / totalmove;
-                    double f = (totalmove / dist) * wj;
-                    ax += dx * f;
-                    ay += dy * f;
-                    if (!is2d) az += dz * f;
+                if (attvalpow == 1) {
+                    if (a >= 0.0) {
+                        double f = a * attfactor * wj;
+                        ax += dx * f;
+                        ay += dy * f;
+                        if (!is2d) az += dz * f;
+                    } else {
+                        double d2 = dx * dx + dy * dy + dz * dz;
+                        if (d2 != 0.0) {
+                            double f = (-1.0 / (d2 * a * attfactor)) * wj;
+                            ax += dx * f;
+                            ay += dy * f;
+                            if (!is2d) az += dz * f;
+                        }
+                    }
+                } else if (attvalpow == 2) {
+                    double d2 = dx * dx + dy * dy + dz * dz;
+                    if (a >= 0.0) {
+                        double f = a * attfactor * Math.sqrt(d2) * wj;
+                        ax += dx * f;
+                        ay += dy * f;
+                        if (!is2d) az += dz * f;
+                    } else if (d2 != 0.0) {
+                        double f = (-1.0 / (a * attfactor * d2 * Math.sqrt(d2))) * wj;
+                        ax += dx * f;
+                        ay += dy * f;
+                        if (!is2d) az += dz * f;
+                    }
+                } else if (attvalpow == 3) {
+                    double d2 = dx * dx + dy * dy + dz * dz;
+                    if (a >= 0.0) {
+                        double f = a * attfactor * d2 * wj;
+                        ax += dx * f;
+                        ay += dy * f;
+                        if (!is2d) az += dz * f;
+                    } else if (d2 != 0.0) {
+                        double f = (-1.0 / (a * attfactor * d2 * d2)) * wj;
+                        ax += dx * f;
+                        ay += dy * f;
+                        if (!is2d) az += dz * f;
+                    }
+                } else {
+                    double d2 = dx * dx + dy * dy + dz * dz;
+                    if (d2 != 0.0) {
+                        double dist = Math.sqrt(d2);
+                        double totalmove = a * attfactor * powInt(dist, attvalpow);
+                        if (a < 0.0) totalmove = -1.0 / totalmove;
+                        double f = (totalmove / dist) * wj;
+                        ax += dx * f;
+                        ay += dy * f;
+                        if (!is2d) az += dz * f;
+                    }
                 }
             }
 
@@ -1004,6 +1253,22 @@ public final class FruchtermanReingoldEngine {
                         my[j] -= (float) (repfac * (r.nextDouble() - 0.5) * 0.001);
                     } else if (repvalpow == 1) {
                         double inv = repfac / d2;
+                        double fx = -dx * inv;
+                        double fy = -dy * inv;
+                        mxi += fx;
+                        myi += fy;
+                        mx[j] -= (float) fx;
+                        my[j] -= (float) fy;
+                    } else if (repvalpow == 2) {
+                        double inv = repfac / (d2 * Math.sqrt(d2));
+                        double fx = -dx * inv;
+                        double fy = -dy * inv;
+                        mxi += fx;
+                        myi += fy;
+                        mx[j] -= (float) fx;
+                        my[j] -= (float) fy;
+                    } else if (repvalpow == 3) {
+                        double inv = repfac / (d2 * d2);
                         double fx = -dx * inv;
                         double fy = -dy * inv;
                         mxi += fx;
@@ -1055,6 +1320,28 @@ public final class FruchtermanReingoldEngine {
                         mx[j] -= (float) fx;
                         my[j] -= (float) fy;
                         mz[j] -= (float) fz;
+                    } else if (repvalpow == 2) {
+                        double inv = repfac / (d2 * Math.sqrt(d2));
+                        double fx = -dx * inv;
+                        double fy = -dy * inv;
+                        double fz = -dz * inv;
+                        mxi += fx;
+                        myi += fy;
+                        mzi += fz;
+                        mx[j] -= (float) fx;
+                        my[j] -= (float) fy;
+                        mz[j] -= (float) fz;
+                    } else if (repvalpow == 3) {
+                        double inv = repfac / (d2 * d2);
+                        double fx = -dx * inv;
+                        double fy = -dy * inv;
+                        double fz = -dz * inv;
+                        mxi += fx;
+                        myi += fy;
+                        mzi += fz;
+                        mx[j] -= (float) fx;
+                        my[j] -= (float) fy;
+                        mz[j] -= (float) fz;
                     } else {
                         double dist = Math.sqrt(d2);
                         double totalmove = repfac / powInt(dist, repvalpow);
@@ -1095,11 +1382,19 @@ public final class FruchtermanReingoldEngine {
                     double f = a * attfactor;
                     fx = dx * f;
                     fy = dy * f;
+                } else if (attvalpow == 2 && a >= 0.0) {
+                    double f = a * attfactor * Math.sqrt(dx * dx + dy * dy);
+                    fx = dx * f;
+                    fy = dy * f;
+                } else if (attvalpow == 3 && a >= 0.0) {
+                    double f = a * attfactor * (dx * dx + dy * dy);
+                    fx = dx * f;
+                    fy = dy * f;
                 } else {
-                    double dz = pz[h] - pz[q];
-                    double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                    if (dist == 0.0) continue;
-                    double totalmove = a * attfactor * Math.pow(dist, attvalpow);
+                    double d2 = dx * dx + dy * dy;
+                    if (d2 == 0.0) continue;
+                    double dist = Math.sqrt(d2);
+                    double totalmove = a * attfactor * powInt(dist, attvalpow);
                     if (a < 0.0) totalmove = -1.0 / totalmove;
                     double f = totalmove / dist;
                     fx = dx * f;
@@ -1124,9 +1419,20 @@ public final class FruchtermanReingoldEngine {
                     fx = dx * f;
                     fy = dy * f;
                     fz = dz * f;
+                } else if (attvalpow == 2 && a >= 0.0) {
+                    double f = a * attfactor * Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    fx = dx * f;
+                    fy = dy * f;
+                    fz = dz * f;
+                } else if (attvalpow == 3 && a >= 0.0) {
+                    double f = a * attfactor * (dx * dx + dy * dy + dz * dz);
+                    fx = dx * f;
+                    fy = dy * f;
+                    fz = dz * f;
                 } else {
-                    double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                    if (dist == 0.0) continue;
+                    double d2 = dx * dx + dy * dy + dz * dz;
+                    if (d2 == 0.0) continue;
+                    double dist = Math.sqrt(d2);
                     double totalmove = a * attfactor * powInt(dist, attvalpow);
                     if (a < 0.0) totalmove = -1.0 / totalmove;
                     double f = totalmove / dist;
@@ -1379,6 +1685,18 @@ public final class FruchtermanReingoldEngine {
             if (d2 == 0.0) {
                 ax += repfac * (r.nextDouble() - 0.5) * 0.001;
                 ay += repfac * (r.nextDouble() - 0.5) * 0.001;
+            } else if (repvalpow == 1) {
+                double inv = repfac / d2;
+                ax -= dx * inv;
+                ay -= dy * inv;
+            } else if (repvalpow == 2) {
+                double inv = repfac / (d2 * Math.sqrt(d2));
+                ax -= dx * inv;
+                ay -= dy * inv;
+            } else if (repvalpow == 3) {
+                double inv = repfac / (d2 * d2);
+                ax -= dx * inv;
+                ay -= dy * inv;
             } else {
                 double dist = Math.sqrt(d2);
                 double totalmove = repfac / powInt(dist, repvalpow);
@@ -1405,6 +1723,21 @@ public final class FruchtermanReingoldEngine {
                 ax += repfac * (r.nextDouble() - 0.5) * 0.001;
                 ay += repfac * (r.nextDouble() - 0.5) * 0.001;
                 az += repfac * (r.nextDouble() - 0.5) * 0.001;
+            } else if (repvalpow == 1) {
+                double inv = repfac / d2;
+                ax -= dx * inv;
+                ay -= dy * inv;
+                az -= dz * inv;
+            } else if (repvalpow == 2) {
+                double inv = repfac / (d2 * Math.sqrt(d2));
+                ax -= dx * inv;
+                ay -= dy * inv;
+                az -= dz * inv;
+            } else if (repvalpow == 3) {
+                double inv = repfac / (d2 * d2);
+                ax -= dx * inv;
+                ay -= dy * inv;
+                az -= dz * inv;
             } else {
                 double dist = Math.sqrt(d2);
                 double totalmove = repfac / powInt(dist, repvalpow);
@@ -1419,6 +1752,7 @@ public final class FruchtermanReingoldEngine {
     private static double powInt(double base, int exp) {
         if (exp == 1) return base;
         if (exp == 2) return base * base;
+        if (exp == 3) return base * base * base;
         if (exp == 0) return 1.0;
         if (exp < 0) return Math.pow(base, exp);
         double res = 1.0;

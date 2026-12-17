@@ -106,9 +106,41 @@ __device__ __forceinline__ float powIntDevice(float base, int exp) {
     return res;
 }
 
+__device__ __forceinline__ double powIntDeviceDouble(double base, int exp) {
+    if (exp == 0) {
+        return 1.0;
+    }
+    if (exp == 1) {
+        return base;
+    }
+    if (exp == 2) {
+        return base * base;
+    }
+    if (exp < 0) {
+        return pow(base, (double)exp);
+    }
+    double res = 1.0;
+    double cur = base;
+    int e = exp;
+    while (e > 0) {
+        if (e & 1) {
+            res *= cur;
+        }
+        e >>= 1;
+        if (e > 0) {
+            cur *= cur;
+        }
+    }
+    return res;
+}
+
+template <bool USE_DOUBLE> struct AccumType { typedef float type; };
+template <> struct AccumType<true> { typedef double type; };
+
 /**
  * Kernel 1: Tiled O(N^2) repulsion in shared memory (tile size 256).
- * REP_MODE: 1 -> repvalpow==1 fast path (1/d^2), 2 -> repvalpow==2 fast path, 0 -> general powf.
+ * REP_MODE: 1 -> repvalpow==1 (1/d^2), 2 -> repvalpow==2 (rsqrt^3),
+ *           3 -> repvalpow==3 (1/d^4, no sqrt), 0 -> double-precision fallback.
  */
 template <bool IS_2D, int REP_MODE, bool HAS_WEIGHTS>
 __global__ void repulsionKernel(
@@ -125,6 +157,8 @@ __global__ void repulsionKernel(
     float* __restrict__ my,
     float* __restrict__ mz) {
 
+    typedef typename AccumType<REP_MODE == 0>::type AccumT;
+
     __shared__ float sx[TILE_SIZE];
     __shared__ float sy[TILE_SIZE];
     __shared__ float sz[TILE_SIZE];
@@ -138,9 +172,9 @@ __global__ void repulsionKernel(
     const float yi = valid ? py[i] : 0.0f;
     const float zi = (!IS_2D && valid) ? pz[i] : 0.0f;
 
-    float ax = 0.0f;
-    float ay = 0.0f;
-    float az = 0.0f;
+    AccumT ax = (AccumT)0.0;
+    AccumT ay = (AccumT)0.0;
+    AccumT az = (AccumT)0.0;
 
     for (int tileStart = 0; tileStart < n; tileStart += TILE_SIZE) {
         const int jLoad = tileStart + threadIdx.x;
@@ -181,21 +215,45 @@ __global__ void repulsionKernel(
                         az += rz;
                     }
                 } else {
-                    float inv;
                     if (REP_MODE == 1) {
-                        inv = (repfactor * wj) / d2;
+                        const float inv = (repfactor * wj) / d2;
+                        ax -= dx * inv;
+                        ay -= dy * inv;
+                        if (!IS_2D) {
+                            az -= dz * inv;
+                        }
                     } else if (REP_MODE == 2) {
-                        const float dist = sqrtf(d2);
-                        inv = (repfactor * wj) / (d2 * dist);
+                        const float invDist = rsqrtf(d2);
+                        const float inv = (repfactor * wj) * invDist * invDist * invDist;
+                        ax -= dx * inv;
+                        ay -= dy * inv;
+                        if (!IS_2D) {
+                            az -= dz * inv;
+                        }
+                    } else if (REP_MODE == 3) {
+                        const float inv = (repfactor * wj) / (d2 * d2);
+                        ax -= dx * inv;
+                        ay -= dy * inv;
+                        if (!IS_2D) {
+                            az -= dz * inv;
+                        }
                     } else {
-                        const float dist = sqrtf(d2);
-                        const float totalmove = repfactor / powIntDevice(dist, repvalpow);
-                        inv = (totalmove / dist) * wj;
-                    }
-                    ax -= dx * inv;
-                    ay -= dy * inv;
-                    if (!IS_2D) {
-                        az -= dz * inv;
+                        const double dxD = (double)sx[t] - (double)xi;
+                        const double dyD = (double)sy[t] - (double)yi;
+                        const double dzD = IS_2D ? 0.0 : ((double)sz[t] - (double)zi);
+                        const double d2D = IS_2D ? (dxD * dxD + dyD * dyD) : (dxD * dxD + dyD * dyD + dzD * dzD);
+                        double invD;
+                        if (repvalpow > 0 && (repvalpow & 1) == 1) {
+                            invD = ((double)repfactor * (double)wj) / powIntDeviceDouble(d2D, (repvalpow + 1) >> 1);
+                        } else {
+                            const double distD = sqrt(d2D);
+                            invD = ((double)repfactor * (double)wj) / (powIntDeviceDouble(distD, repvalpow) * distD);
+                        }
+                        ax -= (AccumT)(dxD * invD);
+                        ay -= (AccumT)(dyD * invD);
+                        if (!IS_2D) {
+                            az -= (AccumT)(dzD * invD);
+                        }
                     }
                 }
             }
@@ -205,9 +263,9 @@ __global__ void repulsionKernel(
 
     if (valid) {
         if (active) {
-            mx[i] = ax;
-            my[i] = ay;
-            mz[i] = IS_2D ? 0.0f : az;
+            mx[i] = (float)ax;
+            my[i] = (float)ay;
+            mz[i] = IS_2D ? 0.0f : (float)az;
         } else {
             mx[i] = 0.0f;
             my[i] = 0.0f;
@@ -218,8 +276,10 @@ __global__ void repulsionKernel(
 
 /**
  * Kernel 2: CSR edge attraction + origin attraction (-pos * minattract), 1 thread per node, lock-free.
+ * ATT_MODE: 1 -> attvalpow==1, 2 -> attvalpow==2 (sqrtf, no pow/div),
+ *           3 -> attvalpow==3 (d2, no sqrt/pow/div), 0 -> double-precision fallback.
  */
-template <bool IS_2D, bool HAS_WEIGHTS>
+template <bool IS_2D, int ATT_MODE, bool HAS_WEIGHTS>
 __global__ void attractionKernel(
     int n,
     float minattract,
@@ -238,6 +298,8 @@ __global__ void attractionKernel(
     float* __restrict__ my,
     float* __restrict__ mz) {
 
+    typedef typename AccumType<ATT_MODE == 0>::type AccumT;
+
     const int i = blockIdx.x * BLOCK_1D + threadIdx.x;
     if (i >= n) {
         return;
@@ -246,37 +308,37 @@ __global__ void attractionKernel(
         return;
     }
 
-    const double xi = (double)px[i];
-    const double yi = (double)py[i];
-    const double zi = IS_2D ? 0.0 : (double)pz[i];
-    const double wi = HAS_WEIGHTS ? (double)weights[i] : 1.0;
+    const float xi = px[i];
+    const float yi = py[i];
+    const float zi = IS_2D ? 0.0f : pz[i];
+    const float wi = HAS_WEIGHTS ? weights[i] : 1.0f;
 
-    double ax = (double)mx[i] - xi * (double)minattract * wi;
-    double ay = (double)my[i] - yi * (double)minattract * wi;
-    double az = IS_2D ? 0.0 : ((double)mz[i] - zi * (double)minattract * wi);
+    AccumT ax = (AccumT)mx[i] - (AccumT)xi * (AccumT)minattract * (AccumT)wi;
+    AccumT ay = (AccumT)my[i] - (AccumT)yi * (AccumT)minattract * (AccumT)wi;
+    AccumT az = IS_2D ? (AccumT)0.0 : ((AccumT)mz[i] - (AccumT)zi * (AccumT)minattract * (AccumT)wi);
 
     const int eStart = adjHead[i];
     const int eEnd = adjHead[i + 1];
     for (int e = eStart; e < eEnd; ++e) {
         const int p = adjPeer[e];
-        const double a = (double)adjAtt[e];
-        const double wj = HAS_WEIGHTS ? (double)weights[p] : 1.0;
-        const double dx = (double)px[p] - xi;
-        const double dy = (double)py[p] - yi;
-        const double dz = IS_2D ? 0.0 : ((double)pz[p] - zi);
+        const float a = adjAtt[e];
+        const float wj = HAS_WEIGHTS ? weights[p] : 1.0f;
+        const float dx = px[p] - xi;
+        const float dy = py[p] - yi;
+        const float dz = IS_2D ? 0.0f : (pz[p] - zi);
 
-        if (attvalpow == 1) {
-            if (a >= 0.0) {
-                const double f = a * (double)attfactor * wj;
+        if (ATT_MODE == 1) {
+            if (a >= 0.0f) {
+                const float f = a * attfactor * wj;
                 ax += dx * f;
                 ay += dy * f;
                 if (!IS_2D) {
                     az += dz * f;
                 }
             } else {
-                const double d2 = IS_2D ? (dx * dx + dy * dy) : (dx * dx + dy * dy + dz * dz);
-                if (d2 != 0.0) {
-                    const double f = (-1.0 / (d2 * a * (double)attfactor)) * wj;
+                const float d2 = IS_2D ? (dx * dx + dy * dy) : (dx * dx + dy * dy + dz * dz);
+                if (d2 != 0.0f) {
+                    const float f = (-wj) / (d2 * a * attfactor);
                     ax += dx * f;
                     ay += dy * f;
                     if (!IS_2D) {
@@ -284,19 +346,66 @@ __global__ void attractionKernel(
                     }
                 }
             }
-        } else {
-            const double d2 = IS_2D ? (dx * dx + dy * dy) : (dx * dx + dy * dy + dz * dz);
-            if (d2 != 0.0) {
-                const double dist = sqrt(d2);
-                double totalmove = a * (double)attfactor * pow(dist, (double)attvalpow);
-                if (a < 0.0) {
-                    totalmove = -1.0 / totalmove;
-                }
-                const double f = (totalmove / dist) * wj;
+        } else if (ATT_MODE == 2) {
+            const float d2 = IS_2D ? (dx * dx + dy * dy) : (dx * dx + dy * dy + dz * dz);
+            if (a >= 0.0f) {
+                const float f = a * attfactor * sqrtf(d2) * wj;
                 ax += dx * f;
                 ay += dy * f;
                 if (!IS_2D) {
                     az += dz * f;
+                }
+            } else if (d2 != 0.0f) {
+                const float r = rsqrtf(d2);
+                const float f = (-wj * r * r * r) / (a * attfactor);
+                ax += dx * f;
+                ay += dy * f;
+                if (!IS_2D) {
+                    az += dz * f;
+                }
+            }
+        } else if (ATT_MODE == 3) {
+            const float d2 = IS_2D ? (dx * dx + dy * dy) : (dx * dx + dy * dy + dz * dz);
+            if (a >= 0.0f) {
+                const float f = a * attfactor * d2 * wj;
+                ax += dx * f;
+                ay += dy * f;
+                if (!IS_2D) {
+                    az += dz * f;
+                }
+            } else if (d2 != 0.0f) {
+                const float f = (-wj) / (a * attfactor * d2 * d2);
+                ax += dx * f;
+                ay += dy * f;
+                if (!IS_2D) {
+                    az += dz * f;
+                }
+            }
+        } else {
+            const double dxD = (double)px[p] - (double)xi;
+            const double dyD = (double)py[p] - (double)yi;
+            const double dzD = IS_2D ? 0.0 : ((double)pz[p] - (double)zi);
+            const double d2D = IS_2D ? (dxD * dxD + dyD * dyD) : (dxD * dxD + dyD * dyD + dzD * dzD);
+            if (d2D != 0.0) {
+                double fD;
+                if (a >= 0.0f && attvalpow >= 1) {
+                    if ((attvalpow & 1) == 1) {
+                        fD = (double)a * (double)attfactor * powIntDeviceDouble(d2D, (attvalpow - 1) >> 1) * (double)wj;
+                    } else {
+                        fD = (double)a * (double)attfactor * sqrt(d2D) * powIntDeviceDouble(d2D, (attvalpow - 2) >> 1) * (double)wj;
+                    }
+                } else {
+                    const double distD = sqrt(d2D);
+                    double totalmove = (double)a * (double)attfactor * powIntDeviceDouble(distD, attvalpow);
+                    if (a < 0.0f) {
+                        totalmove = -1.0 / totalmove;
+                    }
+                    fD = (totalmove / distD) * (double)wj;
+                }
+                ax += (AccumT)(dxD * fD);
+                ay += (AccumT)(dyD * fD);
+                if (!IS_2D) {
+                    az += (AccumT)(dzD * fD);
                 }
             }
         }
@@ -394,57 +503,71 @@ static void launchRepulsionTyped(
 static void launchRepulsion(
     ClansCudaContext* ctx, int n, bool is2d, bool hasWeights, int repvalpow, float repfactor, bool moveOnlySelected) {
     const int gridSize = (n + TILE_SIZE - 1) / TILE_SIZE;
-    const int repMode = (repvalpow == 1) ? 1 : ((repvalpow == 2) ? 2 : 0);
+    const int repMode = (repvalpow >= 1 && repvalpow <= 3) ? repvalpow : 0;
     if (is2d) {
         if (hasWeights) {
             if (repMode == 1) launchRepulsionTyped<true, 1, true>(ctx, gridSize, n, repvalpow, repfactor, moveOnlySelected);
             else if (repMode == 2) launchRepulsionTyped<true, 2, true>(ctx, gridSize, n, repvalpow, repfactor, moveOnlySelected);
+            else if (repMode == 3) launchRepulsionTyped<true, 3, true>(ctx, gridSize, n, repvalpow, repfactor, moveOnlySelected);
             else launchRepulsionTyped<true, 0, true>(ctx, gridSize, n, repvalpow, repfactor, moveOnlySelected);
         } else {
             if (repMode == 1) launchRepulsionTyped<true, 1, false>(ctx, gridSize, n, repvalpow, repfactor, moveOnlySelected);
             else if (repMode == 2) launchRepulsionTyped<true, 2, false>(ctx, gridSize, n, repvalpow, repfactor, moveOnlySelected);
+            else if (repMode == 3) launchRepulsionTyped<true, 3, false>(ctx, gridSize, n, repvalpow, repfactor, moveOnlySelected);
             else launchRepulsionTyped<true, 0, false>(ctx, gridSize, n, repvalpow, repfactor, moveOnlySelected);
         }
     } else {
         if (hasWeights) {
             if (repMode == 1) launchRepulsionTyped<false, 1, true>(ctx, gridSize, n, repvalpow, repfactor, moveOnlySelected);
             else if (repMode == 2) launchRepulsionTyped<false, 2, true>(ctx, gridSize, n, repvalpow, repfactor, moveOnlySelected);
+            else if (repMode == 3) launchRepulsionTyped<false, 3, true>(ctx, gridSize, n, repvalpow, repfactor, moveOnlySelected);
             else launchRepulsionTyped<false, 0, true>(ctx, gridSize, n, repvalpow, repfactor, moveOnlySelected);
         } else {
             if (repMode == 1) launchRepulsionTyped<false, 1, false>(ctx, gridSize, n, repvalpow, repfactor, moveOnlySelected);
             else if (repMode == 2) launchRepulsionTyped<false, 2, false>(ctx, gridSize, n, repvalpow, repfactor, moveOnlySelected);
+            else if (repMode == 3) launchRepulsionTyped<false, 3, false>(ctx, gridSize, n, repvalpow, repfactor, moveOnlySelected);
             else launchRepulsionTyped<false, 0, false>(ctx, gridSize, n, repvalpow, repfactor, moveOnlySelected);
         }
     }
+}
+
+template <bool IS_2D, int ATT_MODE, bool HAS_WEIGHTS>
+static void launchAttractionTyped(
+    ClansCudaContext* ctx, int gridSize, int n, float minattract, int attvalpow, float attfactor, bool moveOnlySelected) {
+    attractionKernel<IS_2D, ATT_MODE, HAS_WEIGHTS><<<gridSize, BLOCK_1D, 0, ctx->stream>>>(
+        n, minattract, attvalpow, attfactor, moveOnlySelected, ctx->d_selected, ctx->d_weights,
+        ctx->d_adjHead, ctx->d_adjPeer, ctx->d_adjAtt,
+        ctx->d_px, ctx->d_py, ctx->d_pz, ctx->d_mx, ctx->d_my, ctx->d_mz);
 }
 
 static void launchAttraction(
     ClansCudaContext* ctx, int n, bool is2d, bool hasWeights, float minattract,
     int attvalpow, float attfactor, bool moveOnlySelected) {
     const int gridSize = (n + BLOCK_1D - 1) / BLOCK_1D;
+    const int attMode = (attvalpow >= 1 && attvalpow <= 3) ? attvalpow : 0;
     if (is2d) {
         if (hasWeights) {
-            attractionKernel<true, true><<<gridSize, BLOCK_1D, 0, ctx->stream>>>(
-                n, minattract, attvalpow, attfactor, moveOnlySelected, ctx->d_selected, ctx->d_weights,
-                ctx->d_adjHead, ctx->d_adjPeer, ctx->d_adjAtt,
-                ctx->d_px, ctx->d_py, ctx->d_pz, ctx->d_mx, ctx->d_my, ctx->d_mz);
+            if (attMode == 1) launchAttractionTyped<true, 1, true>(ctx, gridSize, n, minattract, attvalpow, attfactor, moveOnlySelected);
+            else if (attMode == 2) launchAttractionTyped<true, 2, true>(ctx, gridSize, n, minattract, attvalpow, attfactor, moveOnlySelected);
+            else if (attMode == 3) launchAttractionTyped<true, 3, true>(ctx, gridSize, n, minattract, attvalpow, attfactor, moveOnlySelected);
+            else launchAttractionTyped<true, 0, true>(ctx, gridSize, n, minattract, attvalpow, attfactor, moveOnlySelected);
         } else {
-            attractionKernel<true, false><<<gridSize, BLOCK_1D, 0, ctx->stream>>>(
-                n, minattract, attvalpow, attfactor, moveOnlySelected, ctx->d_selected, ctx->d_weights,
-                ctx->d_adjHead, ctx->d_adjPeer, ctx->d_adjAtt,
-                ctx->d_px, ctx->d_py, ctx->d_pz, ctx->d_mx, ctx->d_my, ctx->d_mz);
+            if (attMode == 1) launchAttractionTyped<true, 1, false>(ctx, gridSize, n, minattract, attvalpow, attfactor, moveOnlySelected);
+            else if (attMode == 2) launchAttractionTyped<true, 2, false>(ctx, gridSize, n, minattract, attvalpow, attfactor, moveOnlySelected);
+            else if (attMode == 3) launchAttractionTyped<true, 3, false>(ctx, gridSize, n, minattract, attvalpow, attfactor, moveOnlySelected);
+            else launchAttractionTyped<true, 0, false>(ctx, gridSize, n, minattract, attvalpow, attfactor, moveOnlySelected);
         }
     } else {
         if (hasWeights) {
-            attractionKernel<false, true><<<gridSize, BLOCK_1D, 0, ctx->stream>>>(
-                n, minattract, attvalpow, attfactor, moveOnlySelected, ctx->d_selected, ctx->d_weights,
-                ctx->d_adjHead, ctx->d_adjPeer, ctx->d_adjAtt,
-                ctx->d_px, ctx->d_py, ctx->d_pz, ctx->d_mx, ctx->d_my, ctx->d_mz);
+            if (attMode == 1) launchAttractionTyped<false, 1, true>(ctx, gridSize, n, minattract, attvalpow, attfactor, moveOnlySelected);
+            else if (attMode == 2) launchAttractionTyped<false, 2, true>(ctx, gridSize, n, minattract, attvalpow, attfactor, moveOnlySelected);
+            else if (attMode == 3) launchAttractionTyped<false, 3, true>(ctx, gridSize, n, minattract, attvalpow, attfactor, moveOnlySelected);
+            else launchAttractionTyped<false, 0, true>(ctx, gridSize, n, minattract, attvalpow, attfactor, moveOnlySelected);
         } else {
-            attractionKernel<false, false><<<gridSize, BLOCK_1D, 0, ctx->stream>>>(
-                n, minattract, attvalpow, attfactor, moveOnlySelected, ctx->d_selected, ctx->d_weights,
-                ctx->d_adjHead, ctx->d_adjPeer, ctx->d_adjAtt,
-                ctx->d_px, ctx->d_py, ctx->d_pz, ctx->d_mx, ctx->d_my, ctx->d_mz);
+            if (attMode == 1) launchAttractionTyped<false, 1, false>(ctx, gridSize, n, minattract, attvalpow, attfactor, moveOnlySelected);
+            else if (attMode == 2) launchAttractionTyped<false, 2, false>(ctx, gridSize, n, minattract, attvalpow, attfactor, moveOnlySelected);
+            else if (attMode == 3) launchAttractionTyped<false, 3, false>(ctx, gridSize, n, minattract, attvalpow, attfactor, moveOnlySelected);
+            else launchAttractionTyped<false, 0, false>(ctx, gridSize, n, minattract, attvalpow, attfactor, moveOnlySelected);
         }
     }
 }
