@@ -158,4 +158,113 @@ public class ClusterImageRendererTest {
         assertTrue(smallSize > largeSize);
         assertTrue(largeSize >= 4.0 && smallSize <= 12.0);
     }
+
+    @Test
+    void groupLegendExportsSeparatePngAndPdfWithRoundSymbolsAndArialFont() throws Exception {
+        ClusterData data = new ClusterData(new MinimalHsp[0], new AminoAcidSequence[0], new String[0],
+                new HashMap<String, Integer>(), 10.0, 0.1, -1f, 0, 1, false, "", "blastp ", true,
+                "makeblastdb -dbtype prot", new String[0], new StringBuffer(), "");
+        data.elements = 4;
+
+        SequenceGroup g0 = new SequenceGroup("Kinase_A", new int[] { 0, 1 }, 8, 0, Color.BLUE);
+        SequenceGroup g1 = new SequenceGroup("Phosphatase_B", new int[] { 2 }, 8, 1, Color.RED);
+        g1.polygon = new int[][] { { 0, 6, -6 }, { -6, 6, 6 }, { 3 } };
+        SequenceGroup gHidden = new SequenceGroup("Hidden_C", new int[] { 3 }, 8, 0, Color.GREEN);
+        gHidden.hide = true;
+        SequenceGroup gEmpty = new SequenceGroup("Empty_D", new int[0], 8, 0, Color.MAGENTA);
+
+        data.seqgroupsvec = new Vector<>();
+        data.seqgroupsvec.add(g0);
+        data.seqgroupsvec.add(g1);
+        data.seqgroupsvec.add(gHidden);
+        data.seqgroupsvec.add(gEmpty);
+
+        java.util.List<SequenceGroup> visible = ClusterImageRenderer.collectVisibleGroups(data);
+        assertEquals(2, visible.size());
+        assertEquals("Kinase_A", visible.get(0).name);
+        assertEquals("Phosphatase_B", visible.get(1).name);
+
+        assertEquals("Arial", ClusterImageRenderer.createGroupLegendFont(18).getName());
+
+        File mainPng = new File(tempDir, "figure1.png");
+        File legendPng = ClusterImageRenderer.buildGroupLegendFile(mainPng);
+        assertEquals("legend_figure1.png", legendPng.getName());
+        assertEquals(mainPng.getParentFile(), legendPng.getParentFile());
+
+        boolean pngWritten = ClusterImageRenderer.exportGroupLegendToPng(
+                legendPng, data, null, 1920, 1440, 10.0, 1.5, Color.DARK_GRAY, Color.WHITE);
+        assertTrue(pngWritten);
+        assertTrue(legendPng.exists() && legendPng.length() > 0);
+
+        BufferedImage img = ImageIO.read(legendPng);
+        assertNotNull(img);
+        assertEquals(0, (img.getRGB(0, 0) >>> 24) & 0xFF, "PNG group legend must have transparent background");
+
+        boolean foundBlueCircle = false;
+        boolean foundRedCircle = false;
+        boolean foundGreenHidden = false;
+        for (int y = 0; y < img.getHeight(); y++) {
+            for (int x = 0; x < img.getWidth(); x++) {
+                int argb = img.getRGB(x, y);
+                if (((argb >>> 24) & 0xFF) < 200) {
+                    continue;
+                }
+                int r = (argb >> 16) & 0xFF;
+                int g = (argb >> 8) & 0xFF;
+                int b = argb & 0xFF;
+                if (b > 200 && r < 40 && g < 40) {
+                    foundBlueCircle = true;
+                } else if (r > 200 && g < 40 && b < 40) {
+                    foundRedCircle = true;
+                } else if (g > 200 && r < 40 && b < 40) {
+                    foundGreenHidden = true;
+                }
+            }
+        }
+        assertTrue(foundBlueCircle, "Legend PNG must draw BLUE round symbol for Kinase_A");
+        assertTrue(foundRedCircle, "Legend PNG must draw RED round symbol for Phosphatase_B");
+        assertFalse(foundGreenHidden, "Hidden group must not appear in legend PNG");
+
+        File legendPdf = ClusterImageRenderer.buildGroupLegendFile(new File(tempDir, "figure1.pdf"));
+        assertEquals("legend_figure1.pdf", legendPdf.getName());
+        boolean pdfWritten = ClusterImageRenderer.exportGroupLegendToPdf(
+                legendPdf, data, null, 1920, 1440, 10.0, 1.5, Color.DARK_GRAY, Color.WHITE);
+        assertTrue(pdfWritten);
+        String pdfText = new String(Files.readAllBytes(legendPdf.toPath()), StandardCharsets.ISO_8859_1);
+        assertTrue(pdfText.startsWith("%PDF-1.4"));
+        assertTrue(pdfText.contains("/Filter /FlateDecode"));
+        assertTrue(pdfText.contains("%%EOF"));
+
+        // Verify visible group names are encoded in decompressed PDF content stream
+        String uncompressed = extractPdfStreamText(Files.readAllBytes(legendPdf.toPath()));
+        assertTrue(uncompressed.contains("(Kinase_A) Tj"));
+        assertTrue(uncompressed.contains("(Phosphatase_B) Tj"));
+        assertFalse(uncompressed.contains("Hidden_C"));
+
+        // No visible groups -> no legend file emitted
+        g0.hide = true;
+        g1.hide = true;
+        File emptyLegend = new File(tempDir, "legend_empty.png");
+        assertFalse(ClusterImageRenderer.exportGroupLegendToPng(
+                emptyLegend, data, null, 1920, 1440, 10.0, 1.5, Color.DARK_GRAY, Color.WHITE));
+        assertFalse(emptyLegend.exists());
+    }
+
+    private static String extractPdfStreamText(byte[] pdfBytes) throws Exception {
+        String iso = new String(pdfBytes, StandardCharsets.ISO_8859_1);
+        int sIdx = iso.indexOf("stream\n") + "stream\n".length();
+        int eIdx = iso.indexOf("\nendstream", sIdx);
+        byte[] compressed = new byte[eIdx - sIdx];
+        System.arraycopy(pdfBytes, sIdx, compressed, 0, compressed.length);
+        try (java.util.zip.InflaterInputStream inf = new java.util.zip.InflaterInputStream(
+                new java.io.ByteArrayInputStream(compressed))) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[1024];
+            int n;
+            while ((n = inf.read(buf)) >= 0) {
+                out.write(buf, 0, n);
+            }
+            return out.toString(StandardCharsets.US_ASCII.name());
+        }
+    }
 }

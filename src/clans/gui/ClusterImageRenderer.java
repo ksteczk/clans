@@ -2,6 +2,8 @@ package clans.gui;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.geom.Ellipse2D;
@@ -10,6 +12,8 @@ import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 import javax.imageio.ImageIO;
 
@@ -735,6 +739,274 @@ public final class ClusterImageRenderer {
                 data, drawArea, targetW, targetH, baseSymbolSize, baseOutlineWidth, outlineColor,
                 blacknessBalance, showConnections, showGroups, showLegend, true, bgColor, dotColor);
         ImageIO.write(img, "png", file);
+    }
+
+    public static File buildGroupLegendFile(File mainFile) {
+        if (mainFile == null) {
+            return null;
+        }
+        return new File(mainFile.getParentFile(), "legend_" + mainFile.getName());
+    }
+
+    public static List<SequenceGroup> collectVisibleGroups(ClusterData data) {
+        List<SequenceGroup> visible = new ArrayList<SequenceGroup>();
+        if (data == null || data.seqgroupsvec == null) {
+            return visible;
+        }
+        for (int gIdx = 0; gIdx < data.seqgroupsvec.size(); gIdx++) {
+            SequenceGroup group = data.seqgroupsvec.elementAt(gIdx);
+            if (group != null && !group.hide && group.sequences != null && group.sequences.length > 0) {
+                visible.add(group);
+            }
+        }
+        return visible;
+    }
+
+    public static Font createGroupLegendFont(int fontSizePx) {
+        return new Font("Arial", Font.PLAIN, Math.max(10, fontSizePx));
+    }
+
+    public static BufferedImage renderGroupLegendToImage(
+            ClusterData data,
+            DrawArea drawArea,
+            int targetW,
+            int targetH,
+            double baseSymbolSize,
+            double baseOutlineWidth,
+            Color outlineColor,
+            boolean transparentBackground,
+            Color bgColor) {
+        List<SequenceGroup> groups = collectVisibleGroups(data);
+        if (groups.isEmpty()) {
+            return null;
+        }
+
+        GroupLegendLayout layout = computeGroupLegendLayout(
+                groups, drawArea, targetW, targetH, baseSymbolSize, baseOutlineWidth);
+
+        BufferedImage img = new BufferedImage(
+                layout.width,
+                layout.height,
+                transparentBackground ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            if (!transparentBackground) {
+                Color bg = (bgColor != null) ? bgColor : Color.WHITE;
+                g.setColor(bg);
+                g.fillRect(0, 0, layout.width, layout.height);
+            }
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+
+            g.setFont(layout.font);
+            FontMetrics fm = g.getFontMetrics();
+            Color strokeCol = (outlineColor != null) ? outlineColor : DEFAULT_OUTLINE_COLOR;
+            Color textCol = chooseLegendTextColor(transparentBackground, bgColor);
+            boolean drawOutline = layout.outlineWidth >= 0.05;
+            BasicStroke stroke = drawOutline
+                    ? new BasicStroke((float) layout.outlineWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+                    : null;
+            Ellipse2D.Double circle = new Ellipse2D.Double();
+            double radius = layout.symbolDiam * 0.5;
+            double cx = layout.pad + radius + layout.outlineWidth * 0.5;
+            double textX = layout.pad + layout.symbolDiam + layout.outlineWidth + layout.iconTextGap;
+
+            for (int i = 0; i < groups.size(); i++) {
+                SequenceGroup group = groups.get(i);
+                Color fill = (group.color != null) ? group.color : Color.RED;
+                double rowTop = layout.pad + i * (layout.rowHeight + layout.rowGap);
+                double cy = rowTop + layout.rowHeight * 0.5;
+
+                circle.setFrame(cx - radius, cy - radius, layout.symbolDiam, layout.symbolDiam);
+                g.setColor(fill);
+                g.fill(circle);
+                if (drawOutline) {
+                    g.setStroke(stroke);
+                    g.setColor(strokeCol);
+                    g.draw(circle);
+                }
+
+                String label = formatGroupName(group, i);
+                float baselineY = (float) (cy + (fm.getAscent() - fm.getDescent()) * 0.5);
+                g.setColor(textCol);
+                g.drawString(label, (float) textX, baselineY);
+            }
+        } finally {
+            g.dispose();
+        }
+        return img;
+    }
+
+    public static boolean exportGroupLegendToPng(
+            File file,
+            ClusterData data,
+            DrawArea drawArea,
+            int targetW,
+            int targetH,
+            double baseSymbolSize,
+            double baseOutlineWidth,
+            Color outlineColor,
+            Color bgColor) throws IOException {
+        BufferedImage img = renderGroupLegendToImage(
+                data, drawArea, targetW, targetH, baseSymbolSize, baseOutlineWidth, outlineColor, true, bgColor);
+        if (img == null) {
+            return false;
+        }
+        ImageIO.write(img, "png", file);
+        return true;
+    }
+
+    public static boolean exportGroupLegendToPdf(
+            File file,
+            ClusterData data,
+            DrawArea drawArea,
+            int targetW,
+            int targetH,
+            double baseSymbolSize,
+            double baseOutlineWidth,
+            Color outlineColor,
+            Color bgColor) throws IOException {
+        List<SequenceGroup> groups = collectVisibleGroups(data);
+        if (groups.isEmpty()) {
+            return false;
+        }
+
+        GroupLegendLayout layout = computeGroupLegendLayout(
+                groups, drawArea, targetW, targetH, baseSymbolSize, baseOutlineWidth);
+        Color background = (bgColor != null) ? bgColor : Color.WHITE;
+        VectorPdfExporter pdf = new VectorPdfExporter(layout.width, layout.height, background);
+
+        Color strokeCol = (outlineColor != null) ? outlineColor : DEFAULT_OUTLINE_COLOR;
+        Color textCol = chooseLegendTextColor(false, background);
+        double outlineW = (layout.outlineWidth >= 0.05) ? layout.outlineWidth : 0.0;
+        double radius = layout.symbolDiam * 0.5;
+        double cx = layout.pad + radius + outlineW * 0.5;
+        double textX = layout.pad + layout.symbolDiam + outlineW + layout.iconTextGap;
+        double fontSize = layout.fontSize;
+
+        for (int i = 0; i < groups.size(); i++) {
+            SequenceGroup group = groups.get(i);
+            Color fill = (group.color != null) ? group.color : Color.RED;
+            double rowTop = layout.pad + i * (layout.rowHeight + layout.rowGap);
+            double cy = rowTop + layout.rowHeight * 0.5;
+
+            pdf.fillAndStrokeCircle(cx, cy, radius, fill, strokeCol, outlineW);
+            String label = formatGroupName(group, i);
+            double baselineY = cy + fontSize * 0.34;
+            pdf.drawText(label, textX, baselineY, fontSize, textCol);
+        }
+
+        pdf.writeTo(file);
+        return true;
+    }
+
+    private static Color chooseLegendTextColor(boolean transparentBackground, Color bgColor) {
+        if (!transparentBackground && bgColor != null) {
+            double lum = 0.2126 * bgColor.getRed() + 0.7152 * bgColor.getGreen() + 0.0722 * bgColor.getBlue();
+            if (lum < 110.0) {
+                return new Color(242, 245, 250);
+            }
+        }
+        return new Color(20, 24, 31);
+    }
+
+    private static String formatGroupName(SequenceGroup group, int index) {
+        if (group != null && group.name != null && !group.name.trim().isEmpty()) {
+            return group.name.trim();
+        }
+        return "Group " + (index + 1);
+    }
+
+    private static GroupLegendLayout computeGroupLegendLayout(
+            List<SequenceGroup> groups,
+            DrawArea drawArea,
+            int targetW,
+            int targetH,
+            double baseSymbolSize,
+            double baseOutlineWidth) {
+        int plotW = Math.max(1, targetW);
+        int plotH = Math.max(1, targetH);
+        ViewportTransform vt = computeViewportTransform(drawArea, plotW, plotH);
+
+        double uiScale = Math.max(1.0, Math.min(4.0, Math.min(plotW, plotH) / 700.0));
+        double plotSymbolDiam = Math.max(1.5, baseSymbolSize * vt.scale);
+        double symbolDiam = Math.max(plotSymbolDiam, 12.0 * uiScale);
+
+        double plotOutline = Math.max(0.0, baseOutlineWidth * vt.scale);
+        double outlineWidth = (baseOutlineWidth <= 0.0)
+                ? 0.0
+                : Math.max(plotOutline, 1.0 * uiScale);
+
+        int fontSize = Math.max(12, (int) Math.round(Math.max(13.0 * uiScale, symbolDiam * 0.75)));
+        Font font = createGroupLegendFont(fontSize);
+
+        BufferedImage measureImg = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D mg = measureImg.createGraphics();
+        int maxTextW = 40;
+        int textH = fontSize;
+        try {
+            mg.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+            mg.setFont(font);
+            FontMetrics fm = mg.getFontMetrics();
+            textH = Math.max(fontSize, fm.getHeight());
+            for (int i = 0; i < groups.size(); i++) {
+                int w = fm.stringWidth(formatGroupName(groups.get(i), i));
+                if (w > maxTextW) {
+                    maxTextW = w;
+                }
+            }
+        } finally {
+            mg.dispose();
+        }
+
+        double pad = Math.max(10.0, Math.round(12.0 * uiScale));
+        double iconTextGap = Math.max(8.0, Math.round(9.0 * uiScale));
+        double rowGap = Math.max(5.0, Math.round(6.0 * uiScale));
+        double rowHeight = Math.max(symbolDiam + outlineWidth, textH);
+
+        int n = groups.size();
+        int width = (int) Math.ceil(pad + symbolDiam + outlineWidth + iconTextGap + maxTextW + pad + 4.0);
+        int height = (int) Math.ceil(pad * 2.0 + n * rowHeight + Math.max(0, n - 1) * rowGap);
+        return new GroupLegendLayout(width, height, symbolDiam, outlineWidth, pad, iconTextGap, rowGap, rowHeight, fontSize, font);
+    }
+
+    private static final class GroupLegendLayout {
+        final int width;
+        final int height;
+        final double symbolDiam;
+        final double outlineWidth;
+        final double pad;
+        final double iconTextGap;
+        final double rowGap;
+        final double rowHeight;
+        final int fontSize;
+        final Font font;
+
+        GroupLegendLayout(
+                int width,
+                int height,
+                double symbolDiam,
+                double outlineWidth,
+                double pad,
+                double iconTextGap,
+                double rowGap,
+                double rowHeight,
+                int fontSize,
+                Font font) {
+            this.width = width;
+            this.height = height;
+            this.symbolDiam = symbolDiam;
+            this.outlineWidth = outlineWidth;
+            this.pad = pad;
+            this.iconTextGap = iconTextGap;
+            this.rowGap = rowGap;
+            this.rowHeight = rowHeight;
+            this.fontSize = fontSize;
+            this.font = font;
+        }
     }
 
     public static void exportToPdf(

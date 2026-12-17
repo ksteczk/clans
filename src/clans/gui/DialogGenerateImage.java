@@ -60,6 +60,7 @@ public class DialogGenerateImage extends JDialog {
     private JLabel blacknessValueLabel;
     private JCheckBox showConnectionsCheckbox;
     private JCheckBox showGroupsCheckbox;
+    private JCheckBox exportGroupLegendCheckbox;
     private JCheckBox showLegendCheckbox;
     private JLabel outputSizeLabel;
     private PreviewPanel previewPanel;
@@ -255,7 +256,7 @@ public class DialogGenerateImage extends JDialog {
 
         // Visibility toggles
         boolean defaultConn = parent.showConnectionsCheckbox != null && parent.showConnectionsCheckbox.isSelected();
-        boolean hasVisibleGroups = parent.data.seqgroupsvec != null && !parent.data.seqgroupsvec.isEmpty();
+        boolean hasVisibleGroups = !ClusterImageRenderer.collectVisibleGroups(parent.data).isEmpty();
         showConnectionsCheckbox = new JCheckBox("Draw connections", defaultConn);
         gbc.gridx = 0;
         gbc.gridy = row;
@@ -268,6 +269,15 @@ public class DialogGenerateImage extends JDialog {
         gbc.gridy = row;
         gbc.gridwidth = 2;
         form.add(showGroupsCheckbox, gbc);
+        row++;
+
+        exportGroupLegendCheckbox = new JCheckBox("Export group legend (separate file)", hasVisibleGroups);
+        exportGroupLegendCheckbox.setEnabled(showGroupsCheckbox.isSelected() && hasVisibleGroups);
+        exportGroupLegendCheckbox.setToolTipText("Saves a separate legend_<filename> file with round group symbols in Arial font");
+        gbc.gridx = 0;
+        gbc.gridy = row;
+        gbc.gridwidth = 2;
+        form.add(exportGroupLegendCheckbox, gbc);
         row++;
 
         showLegendCheckbox = new JCheckBox("Draw connection legend", defaultConn);
@@ -379,7 +389,11 @@ public class DialogGenerateImage extends JDialog {
             updateOutputSizeLabel();
             schedulePreviewRefresh();
         });
-        showGroupsCheckbox.addActionListener(e -> schedulePreviewRefresh());
+        showGroupsCheckbox.addActionListener(e -> {
+            boolean groupsAvailable = !ClusterImageRenderer.collectVisibleGroups(parent.data).isEmpty();
+            exportGroupLegendCheckbox.setEnabled(showGroupsCheckbox.isSelected() && groupsAvailable);
+            schedulePreviewRefresh();
+        });
         showLegendCheckbox.addActionListener(e -> {
             updateOutputSizeLabel();
             schedulePreviewRefresh();
@@ -544,10 +558,13 @@ public class DialogGenerateImage extends JDialog {
         double blacknessBalance = blacknessSlider.getValue() / 100.0;
         boolean drawConn = showConnectionsCheckbox.isSelected();
         boolean drawGroups = showGroupsCheckbox.isSelected();
+        boolean exportGroupLegend = drawGroups && exportGroupLegendCheckbox.isSelected();
         boolean drawLegend = showLegendCheckbox.isSelected();
         Color bg = parent.draw_area.innerAreaBackgroundColor;
         Color dotColor = parent.draw_area.mainColor;
 
+        File legendFile = null;
+        boolean legendExported = false;
         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
         try {
             synchronized (parent.dataLock) {
@@ -557,16 +574,33 @@ public class DialogGenerateImage extends JDialog {
                             outFile, parent.data, parent.draw_area, targetW, targetH,
                             symbolSize, outlineWidth, outlineColor,
                             blacknessBalance, drawConn, drawGroups, drawLegend, bg, dotColor);
+                    if (exportGroupLegend) {
+                        legendFile = ClusterImageRenderer.buildGroupLegendFile(outFile);
+                        legendExported = ClusterImageRenderer.exportGroupLegendToPdf(
+                                legendFile, parent.data, parent.draw_area, targetW, targetH,
+                                symbolSize, outlineWidth, outlineColor, bg);
+                    }
                 } else {
                     ClusterImageRenderer.exportToPng(
                             outFile, parent.data, parent.draw_area, targetW, targetH,
                             symbolSize, outlineWidth, outlineColor,
                             blacknessBalance, drawConn, drawGroups, drawLegend, bg, dotColor);
+                    if (exportGroupLegend) {
+                        legendFile = ClusterImageRenderer.buildGroupLegendFile(outFile);
+                        legendExported = ClusterImageRenderer.exportGroupLegendToPng(
+                                legendFile, parent.data, parent.draw_area, targetW, targetH,
+                                symbolSize, outlineWidth, outlineColor, bg);
+                    }
                 }
+            }
+            StringBuilder msg = new StringBuilder("Image exported successfully:\n")
+                    .append(outFile.getAbsolutePath());
+            if (legendExported && legendFile != null) {
+                msg.append("\n\nGroup legend exported:\n").append(legendFile.getAbsolutePath());
             }
             JOptionPane.showMessageDialog(
                     this,
-                    "Image exported successfully:\n" + outFile.getAbsolutePath(),
+                    msg.toString(),
                     "Generate Image",
                     JOptionPane.INFORMATION_MESSAGE);
             dispose();
