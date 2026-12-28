@@ -30,6 +30,7 @@ public final class CudaFruchtermanReingold implements AutoCloseable {
     private int uploadedEdgeLen = -1;
     private int uploadedN = -1;
     private float[] uploadedWeightsRef = null;
+    private int uploadedAnchorVersion = -1;
 
     private static final class NativeState implements Runnable {
         long handle;
@@ -177,8 +178,10 @@ public final class CudaFruchtermanReingold implements AutoCloseable {
      */
     public synchronized double runBatch(
             int n, int rounds, boolean is2d, boolean useMomentum, boolean moveOnlySelected,
+            LayoutEngineType layoutEngine, int firstRoundNumber,
             MinimalAttractionValue[] edgeRef, int edgeLen,
             int[] adjHead, int[] adjPeer, float[] adjAtt, int dirEdges,
+            int[] anchorIdx, float[] anchorDist, int anchorsPerNode, int anchorVersion,
             float[] weights, byte[] selectedMask,
             float[] posX, float[] posY, float[] posZ,
             float[] moveX, float[] moveY, float[] moveZ,
@@ -207,11 +210,23 @@ public final class CudaFruchtermanReingold implements AutoCloseable {
             uploadedWeightsRef = weights;
         }
 
+        LayoutEngineType resolvedEngine = (layoutEngine != null)
+                ? layoutEngine
+                : LayoutEngineType.FRUCHTERMAN_REINGOLD;
+
+        if (resolvedEngine == LayoutEngineType.GRAPH_ANCHORMAP
+                && anchorIdx != null && anchorDist != null && anchorsPerNode > 0
+                && uploadedAnchorVersion != anchorVersion) {
+            nativeUploadAnchors(handle, n, anchorsPerNode, anchorIdx, anchorDist);
+            uploadedAnchorVersion = anchorVersion;
+        }
+
         nativeUploadState(handle, n, posX, posY, posZ, lastMoveX, lastMoveY, lastMoveZ,
                 useMomentum, moveOnlySelected, selectedMask);
 
         double updatedCool = nativeRunBatch(
                 handle, n, rounds, is2d, useMomentum, weights != null, moveOnlySelected,
+                resolvedEngine.getId(), firstRoundNumber, dirEdges, anchorsPerNode,
                 currcool, cooling, minattract, repvalpow, repfactor, attvalpow, attfactor, maxmove, dampening);
 
         nativeDownloadState(handle, n, posX, posY, posZ, moveX, moveY, moveZ,
@@ -244,6 +259,9 @@ public final class CudaFruchtermanReingold implements AutoCloseable {
     private static native void nativeUploadGraph(
             long handle, int n, int dirEdges, int[] adjHead, int[] adjPeer, float[] adjAtt, float[] weights);
 
+    private static native void nativeUploadAnchors(
+            long handle, int n, int anchorsPerNode, int[] anchorIdx, float[] anchorDist);
+
     private static native void nativeUploadState(
             long handle, int n,
             float[] posX, float[] posY, float[] posZ,
@@ -253,6 +271,7 @@ public final class CudaFruchtermanReingold implements AutoCloseable {
     private static native double nativeRunBatch(
             long handle, int n, int rounds,
             boolean is2d, boolean useMomentum, boolean hasWeights, boolean moveOnlySelected,
+            int layoutEngine, int firstRoundNumber, int dirEdges, int anchorsPerNode,
             double currcool, double cooling,
             float minattract, int repvalpow, float repfactor,
             int attvalpow, float attfactor, float maxmove, float dampening);

@@ -18,6 +18,7 @@ import clans.algorithms.fruchtermanreingold.CudaFruchtermanReingold;
 import clans.algorithms.fruchtermanreingold.FruchtermanReingoldEngine;
 import clans.algorithms.fruchtermanreingold.IterationHost;
 import clans.algorithms.fruchtermanreingold.IterationsComputerThread;
+import clans.algorithms.fruchtermanreingold.LayoutEngineType;
 import clans.io.BitscoreAndDescriptionIO;
 import clans.io.BlastHitHandling;
 import clans.io.ClusterDataLoadHelper;
@@ -342,6 +343,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 		loadgroupsmenuitem = new javax.swing.JMenuItem();
 		importDescriptionsMenuItem = new javax.swing.JMenuItem();
 		menu_misc = new javax.swing.JMenu();
+		menu_layout = new javax.swing.JMenu();
 		getseqsmenuitem = new javax.swing.JMenuItem();
 		hidesingletonsmenuitem = new javax.swing.JMenuItem();
 		remove_selected_sequences_menu_item = new javax.swing.JMenuItem();
@@ -433,6 +435,11 @@ public class ProgramWindow extends javax.swing.JFrame {
 			@Override
 			public void run() {
 				toggleGpuAccelerationFromHud();
+			}
+		}, new Runnable() {
+			@Override
+			public void run() {
+				showLayoutEnginePopupFromHud();
 			}
 		});
 		artboardBorderPanel = new javax.swing.JPanel(new java.awt.BorderLayout());
@@ -811,6 +818,26 @@ public class ProgramWindow extends javax.swing.JFrame {
 		menu_misc.add(useGpuCheckboxMenuItem);
 
 		jMenuBar1.add(menu_misc);
+
+		menu_layout.setText("Layout");
+		menu_layout.setMnemonic(KeyEvent.VK_L);
+		javax.swing.ButtonGroup layoutEngineGroup = new javax.swing.ButtonGroup();
+		LayoutEngineType activeEngine = resolveCurrentLayoutEngine();
+		for (final LayoutEngineType engine : LayoutEngineType.values()) {
+			javax.swing.JRadioButtonMenuItem item = new javax.swing.JRadioButtonMenuItem(engine.getDisplayName());
+			item.setToolTipText(engine.getDescription());
+			item.setSelected(engine == activeEngine);
+			item.addActionListener(new java.awt.event.ActionListener() {
+				@Override
+				public void actionPerformed(java.awt.event.ActionEvent evt) {
+					selectLayoutEngine(engine);
+				}
+			});
+			layoutEngineGroup.add(item);
+			layoutEngineMenuItems.put(engine, item);
+			menu_layout.add(item);
+		}
+		jMenuBar1.add(menu_layout);
 
 		menu_draw.setText("Draw");
 		menu_draw.setMnemonic(KeyEvent.VK_D);
@@ -2199,10 +2226,69 @@ public class ProgramWindow extends javax.swing.JFrame {
 		toggleGpuAcceleration();
 	}
 
+	private LayoutEngineType resolveCurrentLayoutEngine() {
+		if (data != null && data.frEngine != null) {
+			return data.frEngine.getLayoutEngine();
+		}
+		if (data != null && data.layoutEngine != null) {
+			return data.layoutEngine;
+		}
+		return FruchtermanReingoldEngine.layoutEngineDefault != null
+				? FruchtermanReingoldEngine.layoutEngineDefault
+				: LayoutEngineType.FRUCHTERMAN_REINGOLD;
+	}
+
+	private void selectLayoutEngine(LayoutEngineType engine) {
+		if (engine == null) {
+			engine = LayoutEngineType.FRUCHTERMAN_REINGOLD;
+		}
+		boolean restartComputation = stopComputation(true);
+		synchronized (dataLock) {
+			if (data != null) {
+				if (data.frEngine == null) {
+					data.frEngine = new FruchtermanReingoldEngine();
+				}
+				data.layoutEngine = engine;
+				data.frEngine.setLayoutEngine(engine);
+			}
+		}
+		if (restartComputation) {
+			startComputation();
+		}
+		updateHudComputeModeState();
+	}
+
+	private void showLayoutEnginePopupFromHud() {
+		if (viewportHudPanel == null) {
+			return;
+		}
+		JComponent anchor = viewportHudPanel.getEnginePillComponent();
+		JPopupMenu popup = new JPopupMenu();
+		ButtonGroup group = new ButtonGroup();
+		LayoutEngineType active = resolveCurrentLayoutEngine();
+		for (final LayoutEngineType engine : LayoutEngineType.values()) {
+			JRadioButtonMenuItem item = new JRadioButtonMenuItem(engine.getDisplayName(), engine == active);
+			item.setToolTipText(engine.getDescription());
+			item.addActionListener(new ActionListener() {
+				@Override
+				public void actionPerformed(ActionEvent e) {
+					selectLayoutEngine(engine);
+				}
+			});
+			group.add(item);
+			popup.add(item);
+		}
+		popup.show(anchor, 0, anchor.getHeight() + 4);
+	}
+
 	private void updateHudComputeModeState() {
 		boolean gpuActive = (data != null && data.frEngine != null)
 				? data.frEngine.isUseGpu()
 				: FruchtermanReingoldEngine.useGpuDefault;
+		LayoutEngineType activeEngine = resolveCurrentLayoutEngine();
+		for (Map.Entry<LayoutEngineType, JRadioButtonMenuItem> entry : layoutEngineMenuItems.entrySet()) {
+			entry.getValue().setSelected(entry.getKey() == activeEngine);
+		}
 		if (viewportHudPanel != null) {
 			String tooltip;
 			if (gpuActive) {
@@ -2213,6 +2299,7 @@ public class ProgramWindow extends javax.swing.JFrame {
 				tooltip = "Using CPU (" + threads + " threads) — click to switch to CUDA GPU";
 			}
 			viewportHudPanel.setGpuState(gpuActive, tooltip);
+			viewportHudPanel.setLayoutEngine(activeEngine);
 		}
 	}
 
@@ -3854,6 +3941,9 @@ public class ProgramWindow extends javax.swing.JFrame {
 	ClusterData data = null;
 
 	private javax.swing.JMenu menu_misc;
+	private javax.swing.JMenu menu_layout;
+	private final Map<LayoutEngineType, JRadioButtonMenuItem> layoutEngineMenuItems =
+			new EnumMap<LayoutEngineType, JRadioButtonMenuItem>(LayoutEngineType.class);
 	private javax.swing.JMenuItem aboutmenuitem;
 	private javax.swing.JMenuItem addseqsmenuitem;
 	private javax.swing.JMenuItem affymenuitem;

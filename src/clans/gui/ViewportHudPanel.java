@@ -19,10 +19,12 @@ import javax.swing.JLabel;
 import javax.swing.JLayeredPane;
 import javax.swing.JPanel;
 
+import clans.algorithms.fruchtermanreingold.LayoutEngineType;
+
 /**
  * Wraps the lightweight {@link DrawArea} canvas in a {@link JLayeredPane} and floats
- * top-right HUD pills ({@code Round: N} status badge + clickable {@code CPU}/{@code GPU} pill)
- * without blocking mouse interaction over the graph canvas.
+ * top-right HUD pills ({@code Round: N} status badge, clickable layout-engine pill, and clickable
+ * {@code CPU}/{@code GPU} pill) without blocking mouse interaction over the graph canvas.
  */
 public class ViewportHudPanel extends JLayeredPane {
 
@@ -36,14 +38,29 @@ public class ViewportHudPanel extends JLayeredPane {
     private final JComponent canvas;
     private final JPanel hudRow;
     private final RoundStatusPill roundPill;
+    private final EngineModePill engineModePill;
     private final ComputeModePill computeModePill;
 
     public ViewportHudPanel(JComponent canvas, final Runnable onToggleComputeMode) {
+        this(canvas, onToggleComputeMode, null);
+    }
+
+    public ViewportHudPanel(JComponent canvas, final Runnable onToggleComputeMode,
+            final Runnable onClickLayoutEngine) {
         this.canvas = canvas;
         setLayout(null);
 
         this.roundPill = new RoundStatusPill();
+        this.engineModePill = new EngineModePill();
         this.computeModePill = new ComputeModePill();
+        if (onClickLayoutEngine != null) {
+            this.engineModePill.addActionListener(new ActionListener() {
+                @Override
+                public void actionPerformed(ActionEvent e) {
+                    onClickLayoutEngine.run();
+                }
+            });
+        }
         if (onToggleComputeMode != null) {
             this.computeModePill.addActionListener(new ActionListener() {
                 @Override
@@ -56,6 +73,7 @@ public class ViewportHudPanel extends JLayeredPane {
         this.hudRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         this.hudRow.setOpaque(false);
         this.hudRow.add(this.roundPill);
+        this.hudRow.add(this.engineModePill);
         this.hudRow.add(this.computeModePill);
 
         add(this.canvas, JLayeredPane.DEFAULT_LAYER);
@@ -105,6 +123,19 @@ public class ViewportHudPanel extends JLayeredPane {
 
     public boolean isGpuState() {
         return computeModePill.isGpuActive();
+    }
+
+    public void setLayoutEngine(LayoutEngineType engine) {
+        engineModePill.setLayoutEngine(engine);
+        repositionHudRow();
+    }
+
+    public LayoutEngineType getLayoutEngine() {
+        return engineModePill.getLayoutEngine();
+    }
+
+    public JComponent getEnginePillComponent() {
+        return engineModePill;
     }
 
     private void repositionHudRow() {
@@ -185,6 +216,69 @@ public class ViewportHudPanel extends JLayeredPane {
             } finally {
                 g2.dispose();
             }
+        }
+    }
+
+    private static final class EngineModePill extends JButton {
+        private static final long serialVersionUID = 1L;
+        private LayoutEngineType engine = LayoutEngineType.FRUCHTERMAN_REINGOLD;
+
+        EngineModePill() {
+            setFocusPainted(false);
+            setBorderPainted(false);
+            setContentAreaFilled(false);
+            setOpaque(false);
+            setRolloverEnabled(true);
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            setForeground(Color.WHITE);
+            setFont(new Font("SansSerif", Font.BOLD, 12));
+            setMargin(new Insets(4, 10, 4, 11));
+            setIconTextGap(5);
+            setLayoutEngine(LayoutEngineType.FRUCHTERMAN_REINGOLD);
+        }
+
+        void setLayoutEngine(LayoutEngineType engine) {
+            this.engine = (engine != null) ? engine : LayoutEngineType.FRUCHTERMAN_REINGOLD;
+            setText(this.engine.getShortLabel());
+            setIcon(StudioIcons.of(StudioIcons.Kind.SLIDERS, 13, Color.WHITE));
+            setToolTipText(this.engine.getDisplayName() + " — " + this.engine.getDescription()
+                    + " (click to switch)");
+            repaint();
+        }
+
+        LayoutEngineType getLayoutEngine() {
+            return engine;
+        }
+
+        private Color resolveBackground(boolean hover) {
+            switch (engine) {
+                case FORCE_ATLAS_2:
+                    return hover ? new Color(0x14, 0xB8, 0xA6) : new Color(0x0D, 0x94, 0x88);
+                case GRAPH_UMAP:
+                    return hover ? new Color(0x8B, 0x5C, 0xF6) : new Color(0x7C, 0x3A, 0xED);
+                case GRAPH_TSNE:
+                    return hover ? new Color(0xDB, 0x27, 0x77) : new Color(0xBE, 0x18, 0x5D);
+                case GRAPH_ANCHORMAP:
+                    return hover ? new Color(0x0E, 0xA5, 0xE9) : new Color(0x02, 0x84, 0xC7);
+                case FRUCHTERMAN_REINGOLD:
+                default:
+                    return hover ? new Color(0x4B, 0x55, 0x63) : new Color(0x37, 0x41, 0x51);
+            }
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            try {
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int w = getWidth();
+                int h = getHeight();
+                g2.setColor(resolveBackground(getModel().isRollover()));
+                g2.fillRoundRect(0, 0, w - 1, h - 1, h, h);
+            } finally {
+                g2.dispose();
+            }
+            super.paintComponent(g);
         }
     }
 

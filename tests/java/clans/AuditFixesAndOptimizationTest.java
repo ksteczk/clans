@@ -16,6 +16,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import clans.algorithms.ClusterDetection;
 import clans.algorithms.fruchtermanreingold.ClusterMethods;
+import clans.algorithms.fruchtermanreingold.FruchtermanReingoldEngine;
+import clans.algorithms.fruchtermanreingold.LayoutEngineType;
 import clans.io.ClusterDataLoadHelper;
 import clans.model.ClusterData;
 import clans.model.SequenceCluster;
@@ -419,6 +421,57 @@ public class AuditFixesAndOptimizationTest {
                             String.format("CPU parity mismatch for att=%d rep=%d %s weighted=%s: maxDiff=%.3e",
                                     attPow, repPow, is2d ? "2D" : "3D", weighted, maxDiff));
                 }
+            }
+        }
+    }
+
+    @Test
+    public void testAllFiveLayoutEnginesCpuDeterminismAndFiniteConvergence() {
+        for (LayoutEngineType engine : LayoutEngineType.values()) {
+            for (boolean is2d : new boolean[] { false, true }) {
+                ClusterData single = BenchmarkRunner.createSyntheticDataset(160, 12, is2d, 1, 7777L);
+                ClusterData multi = BenchmarkRunner.createSyntheticDataset(160, 12, is2d, 4, 7777L);
+                single.maxmove = 0.01f;
+                multi.maxmove = 0.01f;
+                float[][] startPos = new float[single.elements][3];
+                for (int i = 0; i < single.elements; i++) {
+                    System.arraycopy(single.positions[i], 0, startPos[i], 0, 3);
+                }
+
+                single.frEngine = new FruchtermanReingoldEngine();
+                single.frEngine.setLayoutEngine(engine);
+                single.frEngine.setUseGpu(false);
+                single.layoutEngine = engine;
+
+                multi.frEngine = new FruchtermanReingoldEngine();
+                multi.frEngine.setLayoutEngine(engine);
+                multi.frEngine.setUseGpu(false);
+                multi.layoutEngine = engine;
+
+                BenchmarkRunner.runRoundsBatch(single, 15, 7777L);
+                BenchmarkRunner.runRoundsBatch(multi, 15, 7777L);
+
+                float moved = BenchmarkRunner.maxAbsDiff(startPos, single.positions);
+                assertTrue(moved > 1e-5f,
+                        "Expected non-zero movement for engine=" + engine + " is2d=" + is2d);
+
+                for (int i = 0; i < single.elements; i++) {
+                    for (int d = 0; d < 3; d++) {
+                        assertTrue(Float.isFinite(single.positions[i][d]),
+                                "Non-finite coordinate (cpu=1) for " + engine + " is2d=" + is2d);
+                        assertTrue(Float.isFinite(multi.positions[i][d]),
+                                "Non-finite coordinate (cpu=4) for " + engine + " is2d=" + is2d);
+                    }
+                    if (is2d) {
+                        assertEquals(0.0f, single.positions[i][2], 0.0f);
+                        assertEquals(0.0f, multi.positions[i][2], 0.0f);
+                    }
+                }
+
+                float diff = BenchmarkRunner.maxAbsDiff(single.positions, multi.positions);
+                assertTrue(diff < 1e-4f,
+                        String.format("CPU 1t vs 4t mismatch for engine=%s is2d=%s: maxDiff=%.3e",
+                                engine, is2d, diff));
             }
         }
     }

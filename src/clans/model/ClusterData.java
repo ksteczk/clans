@@ -23,6 +23,7 @@ import javax.swing.SwingWorker;
 
 import clans.algorithms.fruchtermanreingold.ClusterMethods;
 import clans.algorithms.fruchtermanreingold.FruchtermanReingoldEngine;
+import clans.algorithms.fruchtermanreingold.LayoutEngineType;
 import clans.algorithms.fruchtermanreingold.MovementComputerThread;
 import clans.gui.Shapes;
 import clans.io.BitscoreAndDescriptionIO;
@@ -75,6 +76,7 @@ public class ClusterData {
 	public float[][] positions = null;
 	public float[][] posarr = null;
 	public boolean cluster2d = false;
+	public volatile LayoutEngineType layoutEngine = FruchtermanReingoldEngine.layoutEngineDefault;
 	public float maxmove = 0.01f;
 	public double pvalue_threshold = 1;
 	public double mineval = 1;

@@ -316,6 +316,12 @@ public class CliAndBlastUnitTest {
                 assertEquals("Round: 42", hud.getRoundText());
                 hud.setGpuState(true, "GPU ready");
                 assertTrue(hud.isGpuState());
+                for (clans.algorithms.fruchtermanreingold.LayoutEngineType eng
+                        : clans.algorithms.fruchtermanreingold.LayoutEngineType.values()) {
+                    hud.setLayoutEngine(eng);
+                    assertEquals(eng, hud.getLayoutEngine());
+                }
+                assertNotNull(hud.getEnginePillComponent());
 
                 clans.gui.ModernUiTheme.setDarkMode(true, false);
                 assertTrue(clans.gui.ModernUiTheme.isDarkMode());
@@ -444,5 +450,33 @@ public class CliAndBlastUnitTest {
         assertEquals(0.01f, fresh.maxmove, 1e-7f);
         clans.io.ClusterDataLoadHelper helper = new clans.io.ClusterDataLoadHelper();
         assertEquals(0.01f, helper.maxmove, 1e-7f);
+    }
+
+    @Test
+    public void layoutEngineCliParsingAndHelpText() {
+        assertEquals(clans.algorithms.fruchtermanreingold.LayoutEngineType.FRUCHTERMAN_REINGOLD,
+                clans.algorithms.fruchtermanreingold.LayoutEngineType.parseCliName("fr"));
+        assertEquals(clans.algorithms.fruchtermanreingold.LayoutEngineType.FORCE_ATLAS_2,
+                clans.algorithms.fruchtermanreingold.LayoutEngineType.parseCliName("fa2"));
+        assertEquals(clans.algorithms.fruchtermanreingold.LayoutEngineType.GRAPH_UMAP,
+                clans.algorithms.fruchtermanreingold.LayoutEngineType.parseCliName("umap"));
+        assertEquals(clans.algorithms.fruchtermanreingold.LayoutEngineType.GRAPH_TSNE,
+                clans.algorithms.fruchtermanreingold.LayoutEngineType.parseCliName("t-sne"));
+        assertEquals(clans.algorithms.fruchtermanreingold.LayoutEngineType.GRAPH_ANCHORMAP,
+                clans.algorithms.fruchtermanreingold.LayoutEngineType.parseCliName("anchormap"));
+        assertNull(clans.algorithms.fruchtermanreingold.LayoutEngineType.parseCliName("unknown_engine"));
+
+        Main.resetDefaults();
+        assertTrue(Main.parse_arguments(new String[] { "-layout", "umap" }));
+        assertEquals(clans.algorithms.fruchtermanreingold.LayoutEngineType.GRAPH_UMAP, Main.layoutEngine);
+
+        Main.resetDefaults();
+        assertTrue(Main.parse_arguments(new String[] { "-layout", "anchormap" }));
+        assertEquals(clans.algorithms.fruchtermanreingold.LayoutEngineType.GRAPH_ANCHORMAP, Main.layoutEngine);
+
+        Main.resetDefaults();
+        assertFalse(Main.parse_arguments(new String[] { "-layout", "does_not_exist" }));
+
+        assertTrue(Main.buildUsageHelpText().contains("-layout"));
     }
 }

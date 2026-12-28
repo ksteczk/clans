@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import clans.algorithms.fruchtermanreingold.ClusterMethods;
 import clans.algorithms.fruchtermanreingold.CudaFruchtermanReingold;
 import clans.algorithms.fruchtermanreingold.FruchtermanReingoldEngine;
+import clans.algorithms.fruchtermanreingold.LayoutEngineType;
 import clans.model.ClusterData;
 import clans.model.proteins.AminoAcidSequence;
 import clans.model.proteins.MinimalHsp;
@@ -248,6 +249,47 @@ public class GpuParityTest {
                 assertTrue(maxDiff < 1e-3f,
                         String.format("Expected maxDiff < 1e-3 for att=%d rep=%d (%s), got %.3e",
                                 attPow, repPow, is2d ? "2D" : "3D", maxDiff));
+            }
+        }
+    }
+
+    @Test
+    public void gpuVsCpuNumericalParityAcrossAllFiveLayoutEngines() throws Exception {
+        Assumptions.assumeTrue(CudaFruchtermanReingold.isAvailable(),
+                "Skipping CUDA GPU layout-engine parity check on host without CUDA GPU: "
+                        + CudaFruchtermanReingold.getDiagnosticMessage());
+
+        for (LayoutEngineType engine : LayoutEngineType.values()) {
+            for (boolean is2d : new boolean[] { false, true }) {
+                ClusterData cpuData = BenchmarkRunner.createSyntheticDataset(240, 12, is2d, 4, 24680L);
+                ClusterData gpuData = BenchmarkRunner.createSyntheticDataset(240, 12, is2d, 4, 24680L);
+                cpuData.maxmove = 0.01f;
+                gpuData.maxmove = 0.01f;
+                cpuData.layoutEngine = engine;
+                gpuData.layoutEngine = engine;
+
+                cpuData.frEngine = new FruchtermanReingoldEngine();
+                cpuData.frEngine.setLayoutEngine(engine);
+                cpuData.frEngine.setUseGpu(false);
+                BenchmarkRunner.runRoundsBatch(cpuData, 15, 24680L);
+
+                gpuData.frEngine = new FruchtermanReingoldEngine();
+                gpuData.frEngine.setLayoutEngine(engine);
+                gpuData.frEngine.setUseGpu(true);
+                BenchmarkRunner.runRoundsBatch(gpuData, 15, 24680L);
+                gpuData.frEngine.releaseGpuResources();
+
+                float maxDiff = BenchmarkRunner.maxAbsDiff(cpuData.positions, gpuData.positions);
+                System.out.printf("GPU vs CPU parity (engine=%s, %s, 15 rounds): maxDiff=%.3e%n",
+                        engine.name(), is2d ? "2D" : "3D", maxDiff);
+                assertTrue(maxDiff < 1e-3f,
+                        String.format("Expected maxDiff < 1e-3 for engine=%s (%s), got %.3e",
+                                engine.name(), is2d ? "2D" : "3D", maxDiff));
+                if (is2d) {
+                    for (int i = 0; i < gpuData.elements; i++) {
+                        assertEquals(0.0f, gpuData.positions[i][2], 0.0f);
+                    }
+                }
             }
         }
     }

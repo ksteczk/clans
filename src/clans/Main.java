@@ -8,6 +8,7 @@ import clans.algorithms.EnrichWithSimilarSequences;
 import clans.algorithms.ClusterDetection;
 import clans.algorithms.fruchtermanreingold.ClusterMethods;
 import clans.algorithms.fruchtermanreingold.FruchtermanReingoldEngine;
+import clans.algorithms.fruchtermanreingold.LayoutEngineType;
 import clans.gui.ProgramWindow;
 import clans.headless.ClusteringWithoutGui;
 import clans.io.AlignmentHandling;
@@ -65,6 +66,7 @@ public class Main {
 
 		FruchtermanReingoldEngine.fixMomentumCopy = fixMomentum;
 		FruchtermanReingoldEngine.useGpuDefault = useGpu;
+		FruchtermanReingoldEngine.layoutEngineDefault = layoutEngine;
 
 		if (!start_computations()) {
 			System.err.println("Error in start_computations().");
@@ -147,6 +149,7 @@ public class Main {
 	static boolean nographics = false;// do I want to NOT start the graphical interface?
 	static boolean fixMomentum = true;// default: carry previous-round momentum vectors properly; -fixmomentum F restores legacy behavior
 	static boolean useGpu = false;// optional CUDA GPU acceleration (-gpu T)
+	static LayoutEngineType layoutEngine = LayoutEngineType.FRUCHTERMAN_REINGOLD;// layout model (-layout fr|fa2|umap|tsne|anchormap)
 	static String savetoname = null;// define a savefile to save results to (only if used in conjunction with -dorounds
 									// and -load)
 	static boolean initialize = false; // if true will initialize the clustermap upon loading
@@ -202,6 +205,7 @@ public class Main {
 		nographics = false;
 		fixMomentum = true;
 		useGpu = false;
+		layoutEngine = LayoutEngineType.FRUCHTERMAN_REINGOLD;
 		savetoname = null;
 		initialize = false;
 		dorounds = -1;
@@ -268,6 +272,7 @@ public class Main {
 		sb.append("-cpu <int>            Number of threads / CPUs to use (def: ").append(cpu).append(")\n");
 		sb.append("-gpu [t/F]            Use optional CUDA GPU acceleration with CPU fallback (def: F)\n");
 		sb.append("-fixmomentum T/f      Carry over previous-round momentum (def: T; use F for legacy bug)\n");
+		sb.append("-layout <engine>      Layout model: fr, fa2, umap, tsne, anchormap (def: fr)\n");
 		sb.append("-blastpgp [t/F]       Use legacy blastpgp + formatdb instead of BLAST+ blastp/makeblastdb (def: F)\n");
 		sb.append("-mt_mode <0|1|2>      BLAST+ multi-thread mode: 0=auto, 1=queries, 2=db (def: ").append(mtMode).append(")\n");
 		sb.append("-blastpath \"<cmd>\"    BLAST executable + custom args (def: ").append(blastpath.trim()).append(")\n");
@@ -374,6 +379,7 @@ public class Main {
 		System.out.println("exhaustive=" + exhaustive + "; 0=one way search; 1=backvalidation; 2=redo all blast runs");
 		System.out.println("fixmomentum=" + fixMomentum);
 		System.out.println("gpu=" + useGpu);
+		System.out.println("layout=" + layoutEngine.getShortLabel());
 		System.out.println("--------------END OF SETTINGS----------------\n");
 	}
 
@@ -1517,6 +1523,24 @@ public class Main {
 					useGpu = args[i].equalsIgnoreCase("TRUE") || args[i].equalsIgnoreCase("T");
 				} else {
 					useGpu = true;
+				}
+				i++;
+				continue;
+			}
+
+			if (args[i].equalsIgnoreCase("-layout")) {
+				i++;
+				if (i < args.length) {
+					LayoutEngineType parsed = LayoutEngineType.parseCliName(args[i]);
+					if (parsed == null) {
+						System.err.println("ERROR: unknown -layout value '" + args[i]
+								+ "' (expected: fr, fa2, umap, tsne, anchormap)");
+						return false;
+					}
+					layoutEngine = parsed;
+				} else {
+					System.err.println("Error reading -layout, missing argument.");
+					return false;
 				}
 				i++;
 				continue;
