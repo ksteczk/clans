@@ -116,6 +116,8 @@ public class CliAndBlastUnitTest {
     @Test
     public void helpTextAndAboutTextContainRequiredDetails() {
         String help = Main.buildUsageHelpText();
+        assertEquals("0.2.0", Main.APP_VERSION);
+        assertTrue(help.contains("0.2.0"));
         assertTrue(help.contains("-help"));
         assertTrue(help.contains("-fixmomentum"));
         assertTrue(help.contains("-blastpgp"));
@@ -123,6 +125,7 @@ public class CliAndBlastUnitTest {
         assertTrue(help.contains("-tmpblasthsp"));
 
         String about = clans.gui.WindowAbout.buildAboutText();
+        assertTrue(about.contains("0.2.0"));
         assertFalse(about.contains("Last code modification"));
         assertTrue(about.contains("BLAST+"));
         assertTrue(about.contains("Fruchterman-Reingold"));

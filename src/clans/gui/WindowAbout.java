@@ -20,11 +20,11 @@ public class WindowAbout extends javax.swing.JDialog {
 	}
 
 	private void initComponents() {
-		setTitle("About CLANS");
+		setTitle("About CLANS " + clans.Main.APP_VERSION);
 		setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
 
 		topfield = new javax.swing.JTextField();
-		topfield.setText("CLANS — Cluster Analysis of Sequences");
+		topfield.setText("CLANS " + clans.Main.APP_VERSION + " — Cluster Analysis of Sequences");
 		ModernUiTheme.styleDialogHeader(topfield);
 		getContentPane().add(topfield, java.awt.BorderLayout.NORTH);
 
@@ -50,7 +50,7 @@ public class WindowAbout extends javax.swing.JDialog {
 	}
 
 	public static String buildAboutText() {
-		return "CLANS (Cluster Analysis of Sequences)\n"
+		return "CLANS " + clans.Main.APP_VERSION + " (Cluster Analysis of Sequences)\n"
 				+ "\n"
 				+ "ORIGINAL AUTHORS & BACKGROUND\n"
 				+ "CLANS was originally developed by Tancred Frickey at the Max-Planck-Institute for Developmental Biology "
@@ -88,9 +88,11 @@ public class WindowAbout extends javax.swing.JDialog {
 				+ "     plus hardened EDT frame pacing for remote X11 sessions.\n"
 				+ "   - Added -help CLI summary and complete build/CLI documentation in README.md and CLI_OPTIONS.md.\n"
 				+ "\n"
-				+ "6. Optional CUDA GPU Acceleration:\n"
-				+ "   - Added JNI/CUDA Fruchterman-Reingold backend (-gpu T) keeping SoA/CSR state resident in VRAM across rounds.\n"
-				+ "   - Bundles libclans_cuda.so in clans.jar and falls back safely to the multi-threaded CPU engine when no GPU is present.\n";
+				+ "6. Optional CUDA GPU Acceleration & Additional Layout Engines:\n"
+				+ "   - Added JNI/CUDA backend (-gpu T) keeping SoA/CSR state resident in VRAM across rounds.\n"
+				+ "   - Bundles native CUDA libraries in clans.jar and falls back safely to the multi-threaded CPU engine when no GPU is present.\n"
+				+ "   - Added 5 iterative CPU/GPU layout engines selectable via the Layout menu, HUD engine pill, or -layout:\n"
+				+ "     F-R (Fruchterman-Reingold), ForceAtlas2 / LinLog, Graph-UMAP, Graph t-SNE, and Graph-AnchorMap.\n";
 	}
 
 }

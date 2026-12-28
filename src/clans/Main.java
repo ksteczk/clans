@@ -24,6 +24,8 @@ import clans.model.SequenceGroup;
 
 public class Main {
 
+	public static final String APP_VERSION = "0.2.0";
+
 	public static void main(String[] args) {
 		configureRemoteX11Defaults();
 
@@ -252,6 +254,7 @@ public class Main {
 
 	static String buildUsageHelpText() {
 		StringBuilder sb = new StringBuilder();
+		sb.append("CLANS v").append(APP_VERSION).append("\n");
 		sb.append("USAGE: java -jar clans.jar [options]\n");
 		sb.append("For large datasets: java -Xmx4g -jar clans.jar [options]\n");
 		sb.append("See CLI_OPTIONS.md for full option reference and build instructions.\n");

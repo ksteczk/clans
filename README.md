@@ -1,4 +1,4 @@
-# CLANS
+# CLANS (v0.2.0)
 
 Fork of [proteinevolution/clans](https://github.com/proteinevolution/clans) — **CLANS** (*Cluster Analysis of Sequences*), originally created by **Tancred Frickey** and **Andrei Lupas**.
 
@@ -27,7 +27,7 @@ java -jar dist/clans.jar -help
 
 ## Summary of Changes in This Fork
 
-- **Fruchterman–Reingold engine:** Decoupled from Swing (`SoA` + `CSR` adjacency structures, persistent worker pool via `-cpu`), corrected momentum carry-over (`-fixmomentum T` by default; `-fixmomentum F` restores legacy behavior), optional CUDA GPU acceleration (`-gpu T` in CLI and `Misc -> Use CUDA GPU acceleration` in the GUI), and a default GUI refresh interval of 100 iterations.
+- **Layout engines & CUDA:** Decoupled from Swing (`SoA` + `CSR` adjacency structures, persistent worker pool via `-cpu`), corrected momentum carry-over (`-fixmomentum T` by default; `-fixmomentum F` restores legacy behavior), optional CUDA GPU acceleration (`-gpu T` in CLI and `Misc -> Use CUDA GPU acceleration` in the GUI), 5 iterative CPU/GPU layout engines (`F-R`, `ForceAtlas2 / LinLog`, `Graph-UMAP`, `Graph t-SNE`, `Graph-AnchorMap`) selectable via `-layout`, the `Layout` menu, or the clickable HUD engine pill, and a default GUI refresh interval of 100 iterations.
 - **BLAST+ and caching:** Uses NCBI BLAST+ (`blastp` + `makeblastdb`, `-mt_mode 1`) by default (`-blastpgp` switches back to legacy BLAST), isolates `tmpblasthsp_<basename>.txt` checkpoints per dataset, and supports multi-threaded incremental sequence addition (`-olddata` + `-newseqs`).
 - **External similarity & metadata import:** Added `-infile_bitscores` (`id1<TAB>id2<TAB>score`, optional `-max_score` and `-threshold_score` mapping, automatic header skipping) and `-import_descriptions` / `File -> Import sequence descriptions...` (`id<TAB>description`).
 - **Visualization & figure export:** Added `File -> Generate image...` (antialiased transparent PNG and Vector PDF 1.4 export with external legend band, outline controls, and fast live preview), adaptive/superfamily quantile edge color scaling, edge opacity presets, and a FlatLaf "Scientific Studio" interface (Light default with live Dark theme toggle, right-hand scrollable Inspector sidebar, and floating `Round` + clickable `CPU`/`GPU` viewport HUD pills).
